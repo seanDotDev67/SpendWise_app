@@ -9,6 +9,7 @@ use App\Services\Ai\AiProviderManager;
 use App\Services\Ai\ProviderHealthTracker;
 use App\Services\AssistantProviderException;
 use App\Services\AssistantResponseGuard;
+use App\Services\OllamaChatProvider;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -41,8 +42,11 @@ class AiFailoverTest extends TestCase
             'logging.channels.ai_capture' => ['driver' => 'monolog', 'handler' => TestHandler::class],
             'ai.providers.ollama.enabled' => false,
             'ai.providers.gemini.api_key' => 'secret-gemini-key',
+            'ai.providers.gemini.model' => 'gemini-3.6-flash',
             'ai.providers.groq.api_key' => 'secret-groq-key',
+            'ai.providers.groq.model' => 'openai/gpt-oss-120b',
             'ai.providers.openrouter.api_key' => 'secret-openrouter-key',
+            'ai.providers.openrouter.model' => 'google/gemma-4-31b-it:free',
         ]);
     }
 
@@ -219,6 +223,74 @@ class AiFailoverTest extends TestCase
 
         $this->assertSame('Streamed fallback.', $answer);
         $this->assertSame(['Streamed fallback.'], $pieces);
+    }
+
+    public function test_streaming_does_not_replay_after_a_provider_fails_after_emitting_a_token(): void
+    {
+        config([
+            'ai.providers.ollama.enabled' => true,
+            'ai.providers.ollama.priority' => 0,
+            'services.ollama.model' => 'llama3.2:3b',
+        ]);
+        $pieces = [];
+        $ollama = \Mockery::mock(OllamaChatProvider::class);
+        $ollama->shouldReceive('isConfigured')->once()->andReturn(true);
+        $ollama->shouldReceive('stream')->once()->andReturnUsing(
+            function (string $question, array $history, ?array $context, callable $onToken) use (&$pieces): never {
+                $onToken('Partial output.');
+                throw new AssistantProviderException('The local provider stream failed.');
+            }
+        );
+        $this->app->instance(OllamaChatProvider::class, $ollama);
+        Http::fake([
+            self::GEMINI => $this->gemini(),
+            self::GROQ => $this->openAi('Must not be replayed.'),
+            self::OPENROUTER => $this->openAi('Must not be replayed.'),
+        ]);
+
+        try {
+            app(AssistantProvider::class)->stream('Hi', [], null, function (string $piece) use (&$pieces): void {
+                $pieces[] = $piece;
+            });
+            $this->fail('Expected the partial stream failure to be returned safely.');
+        } catch (AssistantProviderException $exception) {
+            $this->assertSame('The local provider stream failed.', $exception->getMessage());
+        }
+
+        $this->assertSame(['Partial output.'], $pieces);
+        Http::assertNothingSent();
+    }
+
+    public function test_an_invalid_success_response_is_classified_and_fails_over(): void
+    {
+        Http::fake([
+            self::GEMINI => Http::response(['candidates' => []]),
+            self::GROQ => $this->openAi('Valid fallback.'),
+        ]);
+
+        $this->ask()->assertOk()->assertJsonPath('answer', 'Valid fallback.');
+
+        $logs = $this->aiLogs();
+        $this->assertSame('bad_response', $logs[0]['context']['failure_kind']);
+        $this->assertSame('groq', $logs[1]['context']['provider']);
+        $this->assertTrue(app(ProviderHealthTracker::class)->isAvailable('gemini'));
+    }
+
+    public function test_missing_provider_models_are_not_defaulted_and_return_a_safe_configuration_error(): void
+    {
+        config([
+            'ai.providers.gemini.model' => null,
+            'ai.providers.groq.model' => null,
+            'ai.providers.openrouter.model' => null,
+        ]);
+        Http::fake();
+
+        $this->assertFalse(app(AssistantProvider::class)->isConfigured());
+        $this->ask()
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'SpendWise AI is not configured correctly yet. Please ask the administrator to check the AI provider settings.');
+
+        Http::assertNothingSent();
     }
 
     public function test_monitoring_records_never_contain_keys_or_financial_content(): void

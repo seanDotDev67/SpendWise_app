@@ -18,7 +18,7 @@ class GeminiReportResponder implements AssistantProvider
     public function isConfigured(): bool
     {
         $apiKey = config('services.gemini.api_key');
-        $model = config('services.gemini.model');
+        $model = config('ai.providers.gemini.model');
         $endpoint = config('services.gemini.endpoint');
 
         return is_string($apiKey)
@@ -36,7 +36,7 @@ class GeminiReportResponder implements AssistantProvider
     public function respond(string $question, array $history, ?array $financialContext, ?string $page = null): ?string
     {
         $apiKey = config('services.gemini.api_key');
-        $model = config('services.gemini.model');
+        $model = config('ai.providers.gemini.model');
         $endpoint = config('services.gemini.endpoint');
         if (
             ! is_string($apiKey)

@@ -17,14 +17,18 @@ class PasswordCodeTest extends TestCase
         $user = User::factory()->create();
         $code = null;
 
-        Mail::shouldReceive('raw')
+        Mail::shouldReceive('send')
             ->once()
-            ->withArgs(function (string $message, $callback) use (&$code): bool {
-                if (! preg_match('/verification code is (\d{6})/', $message, $matches)) {
+            ->withArgs(function (string $view, array $data) use (&$code): bool {
+                if (
+                    $view !== 'emails.password-code'
+                    || ! is_string($data['code'] ?? null)
+                    || ! preg_match('/^\d{6}$/', $data['code'])
+                ) {
                     return false;
                 }
 
-                $code = $matches[1];
+                $code = $data['code'];
 
                 return true;
             });

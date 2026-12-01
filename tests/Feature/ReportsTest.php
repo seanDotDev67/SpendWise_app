@@ -301,7 +301,7 @@ class ReportsTest extends TestCase
     {
         config([
             'services.gemini.api_key' => 'test-gemini-key',
-            'services.gemini.model' => 'gemini-3.6-flash',
+            'ai.providers.gemini.model' => 'gemini-3.6-flash',
         ]);
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::response([

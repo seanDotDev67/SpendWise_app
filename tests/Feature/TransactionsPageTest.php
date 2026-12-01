@@ -20,9 +20,9 @@ class TransactionsPageTest extends TestCase
             ->assertSee('sw-page-content')
             ->assertSee('sw-page-enter')
             ->assertSee('prefers-reduced-motion')
-        ->assertSee('aria-current="page"', false)
-        ->assertDontSee('Recent transactions')
-        ->assertDontSee('No transactions');
+            ->assertSee('aria-current="page"', false)
+            ->assertDontSee('Recent transactions')
+            ->assertSee('No transactions yet');
     }
 
     public function test_transactions_page_requires_authentication(): void
@@ -59,7 +59,7 @@ class TransactionsPageTest extends TestCase
             ->assertOk()
             ->assertSee('Groceries')
             ->assertSee('Weekly shop')
-            ->assertSee('₱ -125.50')
+            ->assertSee('₱-125.50')
             ->assertSee('data-balance="-125.50"', false)
             ->assertSee('Transaction User');
     }

@@ -29,10 +29,11 @@ class SupabaseStorage
 
     public function delete(string $path): bool
     {
-        return Http::withToken(config('services.supabase.service_key'))
+        $response = Http::withToken(config('services.supabase.service_key'))
             ->withHeaders(['apikey' => config('services.supabase.service_key')])
-            ->delete($this->objectUrl('object', $path))
-            ->successful();
+            ->delete($this->objectUrl('object', $path));
+
+        return $response->successful() || $response->notFound();
     }
 
     public function publicUrl(string $path): string

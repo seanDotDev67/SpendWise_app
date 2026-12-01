@@ -16,9 +16,6 @@ Route::middleware('guest')->group(function () {
     Route::get('auth/google', [GoogleAuthController::class, 'redirect'])
         ->name('auth.google.redirect');
 
-    Route::get('auth/google/callback', [GoogleAuthController::class, 'callback'])
-        ->name('auth.google.callback');
-
     Route::get('register', [RegisteredUserController::class, 'create'])
         ->name('register');
 
@@ -42,7 +39,16 @@ Route::middleware('guest')->group(function () {
         ->name('password.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::get('auth/google/callback', [GoogleAuthController::class, 'callback'])
+    ->middleware('throttle:10,1')
+    ->name('auth.google.callback');
+
+Route::middleware(['auth', 'account.active'])->group(function () {
+    Route::get('auth/google/reauthorize-deletion', [GoogleAuthController::class, 'reauthorizeDeletion'])
+        ->name('auth.google.reauthorize-deletion');
+});
+
+Route::middleware(['auth', 'account.active'])->group(function () {
     Route::get('verify-email', EmailVerificationPromptController::class)
         ->name('verification.notice');
 

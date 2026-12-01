@@ -1,9 +1,11 @@
 <?php
+
 // app/Models/Goal.php
 
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Goal extends Model
 {
@@ -14,4 +16,9 @@ class Goal extends Model
         'saved' => 'float',
         'deadline' => 'date:Y-m-d',
     ];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

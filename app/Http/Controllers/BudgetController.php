@@ -1,4 +1,5 @@
 <?php
+
 // app/Http/Controllers/BudgetController.php
 
 namespace App\Http\Controllers;
@@ -7,6 +8,7 @@ use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Goal;
 use App\Models\Transaction;
+use App\Services\BudgetThresholdChecker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -19,6 +21,7 @@ class BudgetController extends Controller
         // last 3 months, oldest -> newest
         $months = collect([2, 1, 0])->map(function ($i) {
             $d = now()->startOfMonth()->subMonths($i);
+
             return [
                 'key' => $d->format('Y-m'),
                 'label' => $d->format('F Y'),
@@ -28,7 +31,7 @@ class BudgetController extends Controller
             ];
         })->values();
 
-        $from = Carbon::parse($months->first()['key'] . '-01')->startOfMonth();
+        $from = Carbon::parse($months->first()['key'].'-01')->startOfMonth();
 
         // ⚠ Adjust the column names to match YOUR transactions table
         // (assumed: user_id, category_id, type, amount, date)
@@ -37,9 +40,9 @@ class BudgetController extends Controller
             ->where('date', '>=', $from)
             ->get()
             ->groupBy('category_id')
-            ->map(fn($rows) => $rows
-                ->groupBy(fn($t) => Carbon::parse($t->date)->format('Y-m'))
-                ->map(fn($g) => (float) $g->sum('amount')));
+            ->map(fn ($rows) => $rows
+                ->groupBy(fn ($t) => Carbon::parse($t->date)->format('Y-m'))
+                ->map(fn ($g) => (float) $g->sum('amount')));
 
         $budgets = Budget::where('user_id', $user->id)->pluck('amount', 'category_id');
 
@@ -47,7 +50,7 @@ class BudgetController extends Controller
             ->where('type', 'expense')
             ->orderBy('name')
             ->get()
-            ->map(fn($c) => [
+            ->map(fn ($c) => [
                 'id' => $c->id,
                 'name' => $c->name,
                 'icon' => $c->icon,
@@ -59,7 +62,7 @@ class BudgetController extends Controller
         $goals = Goal::where('user_id', $user->id)
             ->orderBy('created_at')
             ->get()
-            ->map(fn($g) => [
+            ->map(fn ($g) => [
                 'id' => $g->id,
                 'name' => $g->name,
                 'icon' => $g->icon,
@@ -71,7 +74,7 @@ class BudgetController extends Controller
         return view('budgets.index', compact('categories', 'months', 'goals'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, BudgetThresholdChecker $thresholds)
     {
         $data = $request->validate([
             'category_id' => 'required|exists:categories,id',
@@ -84,11 +87,12 @@ class BudgetController extends Controller
             ['user_id' => $request->user()->id, 'category_id' => $data['category_id']],
             ['amount' => $data['amount']]
         );
+        $thresholds->check($request->user(), (int) $data['category_id'], now()->format('Y-m'));
 
         return redirect()->route('budgets.index')->with('status', 'Budget saved.');
     }
 
-    public function update(Request $request, Category $category)
+    public function update(Request $request, Category $category, BudgetThresholdChecker $thresholds)
     {
         abort_unless($category->user_id === $request->user()->id, 403);
 
@@ -98,6 +102,7 @@ class BudgetController extends Controller
             ['user_id' => $request->user()->id, 'category_id' => $category->id],
             ['amount' => $data['amount']]
         );
+        $thresholds->check($request->user(), (int) $category->id, now()->format('Y-m'));
 
         return redirect()->route('budgets.index')->with('status', 'Budget updated.');
     }

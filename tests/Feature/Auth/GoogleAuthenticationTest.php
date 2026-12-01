@@ -110,6 +110,57 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_google_account_can_reauthenticate_before_account_deletion(): void
+    {
+        $user = User::factory()->create(['google_id' => 'google-user-123']);
+        $provider = Mockery::mock();
+        $provider->shouldReceive('redirect')
+            ->once()
+            ->andReturn(redirect('https://accounts.google.com'));
+        Socialite::shouldReceive('driver')
+            ->once()
+            ->with('google')
+            ->andReturn($provider);
+
+        $this->actingAs($user)
+            ->get(route('auth.google.reauthorize-deletion'))
+            ->assertRedirect('https://accounts.google.com');
+        $this->assertSame($user->id, session('account_deletion_reauth_user_id'));
+
+        $this->mockGoogleUser(GoogleUser::fake([
+            'id' => 'google-user-123',
+            'name' => $user->name,
+            'email' => $user->email,
+            'email_verified' => true,
+        ]));
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('status', 'google-reauthenticated');
+
+        $this->assertSame($user->id, session('account_deletion_reauth_user_id'));
+        $this->assertIsInt(session('account_deletion_reauthenticated_at'));
+    }
+
+    public function test_google_reauthentication_rejects_an_unlinked_provider_account(): void
+    {
+        $user = User::factory()->create(['google_id' => 'expected-google-id']);
+        $this->actingAs($user)->withSession([
+            'account_deletion_reauth_user_id' => $user->id,
+        ]);
+        $this->mockGoogleUser(GoogleUser::fake([
+            'id' => 'different-google-id',
+            'email' => 'different@example.com',
+            'email_verified' => true,
+        ]));
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHasErrorsIn('userDeletion', 'identity');
+
+        $this->assertNull(session('account_deletion_reauthenticated_at'));
+    }
+
     private function mockGoogleUser(GoogleUser $googleUser): void
     {
         $provider = Mockery::mock();

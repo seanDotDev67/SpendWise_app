@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\AccountDeletionController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\GoalController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordCodeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -16,10 +18,10 @@ Route::get('/', function () {
 });
 
 Route::get('/dashboard', DashboardController::class)
-    ->middleware(['auth', 'verified'])
+    ->middleware(['auth', 'account.active', 'verified'])
     ->name('dashboard');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'account.active'])->group(function () {
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -27,7 +29,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/photo', [ProfileController::class, 'showPhoto'])->name('profile.photo.show');
     Route::post('/profile/photo', [ProfileController::class, 'updatePhoto'])->name('profile.photo.update');
     Route::delete('/profile/photo', [ProfileController::class, 'deletePhoto'])->name('profile.photo.delete');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::delete('/profile', [AccountDeletionController::class, 'request'])->name('profile.destroy');
+
+    // Notifications
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
 
     // Categories
     Route::resource('categories', CategoryController::class)
@@ -68,8 +76,15 @@ Route::middleware('auth')->group(function () {
     Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('goals.destroy');
 });
 
+Route::middleware('auth')->group(function () {
+    Route::get('/account/deletion-pending', [AccountDeletionController::class, 'pending'])
+        ->name('account.deletion.pending');
+    Route::post('/account/deletion/cancel', [AccountDeletionController::class, 'cancel'])
+        ->name('account.deletion.cancel');
+});
+
 // Breeze Authentication Routes
-require __DIR__ . '/auth.php';
+require __DIR__.'/auth.php';
 
 // Password Reset Code Routes
 Route::middleware('guest')->group(function () {

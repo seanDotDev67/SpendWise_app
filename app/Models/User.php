@@ -3,11 +3,13 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\SupabaseStorage;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
@@ -50,7 +52,14 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'reduced_motion' => 'boolean',
+            'deletion_requested_at' => 'datetime',
+            'deletion_scheduled_at' => 'datetime',
         ];
+    }
+
+    public function isDeletionPending(): bool
+    {
+        return $this->deletion_scheduled_at !== null;
     }
 
     /**
@@ -65,12 +74,12 @@ class User extends Authenticatable
         }
 
         if (str_starts_with($path, 'supabase:')) {
-            return app(\App\Services\SupabaseStorage::class)->publicUrl(substr($path, 9));
+            return app(SupabaseStorage::class)->publicUrl(substr($path, 9));
         }
 
         // Photos uploaded before the database storage change still point at the public disk.
         if (! str_starts_with($path, 'db:')) {
-            return \Illuminate\Support\Facades\Storage::disk('public')->url($path);
+            return Storage::disk('public')->url($path);
         }
 
         return route('profile.photo.show', ['v' => substr($path, 3)], false);

@@ -4,6 +4,8 @@
         ->map(fn (string $part): string => strtoupper(substr($part, 0, 1)))
         ->take(2)
         ->implode('');
+    $recentNotifications = $user->notifications()->latest()->limit(5)->get();
+    $unreadNotificationCount = $user->unreadNotifications()->count();
 @endphp
 
 <header class="sw-topbar d-flex align-items-center justify-content-between gap-3 py-2">
@@ -16,9 +18,38 @@
     </div>
 
     <div class="sw-topbar-actions d-flex align-items-center gap-4">
-        <button type="button" class="btn btn-link text-dark p-1" aria-label="Notifications">
-            <i class="bi bi-bell fs-4" aria-hidden="true"></i>
-        </button>
+        <details class="sw-notification-dropdown">
+            <summary class="sw-notification-trigger" aria-label="Notifications{{ $unreadNotificationCount ? ', '.$unreadNotificationCount.' unread' : '' }}">
+                <i class="bi bi-bell fs-4" aria-hidden="true"></i>
+                @if ($unreadNotificationCount)
+                    <span class="sw-notification-count" aria-hidden="true">{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>
+                @endif
+            </summary>
+            <div class="sw-notification-panel" aria-label="Recent notifications">
+                <div class="sw-notification-heading">
+                    <strong>Notifications</strong>
+                    @if ($unreadNotificationCount)
+                        <form method="post" action="{{ route('notifications.read-all') }}">
+                            @csrf
+                            @method('patch')
+                            <button type="submit" class="sw-notification-link">Mark all as read</button>
+                        </form>
+                    @endif
+                </div>
+                @if ($recentNotifications->isEmpty())
+                    <div class="sw-notification-empty">You're all caught up. New updates will appear here.</div>
+                @else
+                    <div class="sw-notification-list">
+                        @foreach ($recentNotifications as $notification)
+                            @include('notifications.partials.item', ['notification' => $notification])
+                        @endforeach
+                    </div>
+                @endif
+                <div class="sw-notification-footer">
+                    <a class="sw-notification-link" href="{{ route('notifications.index') }}">View all notifications</a>
+                </div>
+            </div>
+        </details>
         <a href="{{ route('profile.edit') }}" class="sw-profile-link d-flex align-items-center gap-3" aria-label="Open profile settings">
             <div class="sw-avatar">
                 @if ($user->profile_photo_path)

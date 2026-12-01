@@ -19,11 +19,24 @@ class GoogleAuthController extends Controller
         return Socialite::driver('google')->redirect();
     }
 
+    public function reauthorizeDeletion(Request $request): RedirectResponse
+    {
+        $request->session()->put('account_deletion_reauth_user_id', $request->user()->getKey());
+        $request->session()->forget('account_deletion_reauthenticated_at');
+
+        return Socialite::driver('google')->redirect();
+    }
+
     public function callback(Request $request): RedirectResponse
     {
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException) {
+            $request->session()->forget([
+                'account_deletion_reauth_user_id',
+                'account_deletion_reauthenticated_at',
+            ]);
+
             return redirect()->route('login')->withErrors([
                 'google' => 'Google sign-in expired or your browser session changed. Open the login page using the same address throughout sign-in, then try again.',
             ]);
@@ -37,6 +50,29 @@ class GoogleAuthController extends Controller
             return redirect()->route('login')->withErrors([
                 'google' => 'Google sign-in requires a verified email address.',
             ]);
+        }
+
+        $reauthUserId = $request->session()->get('account_deletion_reauth_user_id');
+        if ($reauthUserId !== null) {
+            $user = $request->user();
+            if ($user && (int) $reauthUserId === (int) $user->getKey() && $user->google_id === $googleId) {
+                $request->session()->put('account_deletion_reauthenticated_at', now()->timestamp);
+
+                return redirect()->route('profile.edit')->with('status', 'google-reauthenticated');
+            }
+
+            $request->session()->forget([
+                'account_deletion_reauth_user_id',
+                'account_deletion_reauthenticated_at',
+            ]);
+
+            return redirect()->route('profile.edit')->withErrors([
+                'identity' => 'The Google account did not match your SpendWise account.',
+            ], 'userDeletion');
+        }
+
+        if (Auth::check()) {
+            return redirect()->route('dashboard');
         }
 
         $user = User::where('google_id', $googleId)->first();

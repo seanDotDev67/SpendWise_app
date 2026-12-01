@@ -115,6 +115,26 @@
         .sw-profile-link { color: inherit; text-decoration: none; border-radius: 999px; }
         .sw-profile-link:hover { color: var(--sw-dark); }
         .sw-profile-link:focus-visible { outline: 3px solid rgba(47, 74, 58, .45); outline-offset: 4px; }
+        .sw-notification-dropdown { position: relative; }
+        .sw-notification-trigger { position: relative; display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--sw-dark); cursor: pointer; list-style: none; }
+        .sw-notification-trigger::-webkit-details-marker { display: none; }
+        .sw-notification-trigger:hover, .sw-notification-dropdown[open] .sw-notification-trigger { background: rgba(127, 148, 104, .16); }
+        .sw-notification-trigger:focus-visible, .sw-notification-panel a:focus-visible, .sw-notification-panel button:focus-visible { outline: 3px solid rgba(47, 74, 58, .4); outline-offset: 2px; }
+        .sw-notification-count { position: absolute; top: 0; right: 0; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #B54752; color: #fff; font-size: 10px; font-weight: 700; line-height: 18px; text-align: center; }
+        .sw-notification-panel { position: absolute; top: calc(100% + 10px); right: 0; z-index: 1040; width: min(360px, calc(100vw - 24px)); max-height: min(72vh, 560px); overflow: auto; padding: 14px; border: 1px solid rgba(47, 74, 58, .12); border-radius: 14px; background: var(--sw-card); box-shadow: 0 14px 36px rgba(47, 74, 58, .2); color: var(--sw-dark); }
+        .sw-notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(47, 74, 58, .12); }
+        .sw-notification-heading strong { font-family: 'Cormorant Garamond', serif; font-size: 21px; }
+        .sw-notification-heading form, .sw-notification-actions form { margin: 0; }
+        .sw-notification-link, .sw-notification-action { padding: 0; border: 0; background: transparent; color: #52724E; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+        .sw-notification-list { display: grid; gap: 8px; padding: 10px 0; }
+        .sw-notification-item { padding: 10px; border-radius: 10px; background: #F4F0E4; }
+        .sw-notification-item.is-unread { background: #edf2e8; box-shadow: inset 3px 0 #7f9468; }
+        .sw-notification-item h3 { margin: 0; color: var(--sw-dark); font-size: 13px; font-weight: 600; }
+        .sw-notification-item p { margin: 4px 0; color: #59645A; font-size: 12px; line-height: 1.45; }
+        .sw-notification-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #72796F; font-size: 10px; }
+        .sw-notification-actions { display: flex; gap: 12px; margin-top: 6px; }
+        .sw-notification-empty { padding: 22px 10px; color: #72796F; font-size: 13px; text-align: center; }
+        .sw-notification-footer { padding-top: 10px; border-top: 1px solid rgba(47, 74, 58, .12); text-align: center; }
 
         /* ================= MOBILE NAV ================= */
         .sw-mobile-nav {
@@ -217,6 +237,7 @@
                                 'preferences-updated' => 'Your preferences have been saved.',
                                 'profile-photo-updated' => 'Your profile photo has been updated.',
                                 'profile-photo-deleted' => 'Your profile photo has been removed.',
+                                'google-reauthenticated' => 'Google identity confirmed. You can now submit your deletion request.',
                             ];
                         @endphp
                         <div class="alert alert-success alert-dismissible fade show mt-3 mb-0" role="alert">

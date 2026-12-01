@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProfilePhoto;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -78,6 +80,7 @@ class ProfileTest extends TestCase
 
     public function test_user_can_upload_replace_and_remove_their_profile_photo(): void
     {
+        $this->fakeSupabaseStorage();
         $user = User::factory()->create();
 
         $this->actingAs($user)
@@ -87,21 +90,19 @@ class ProfileTest extends TestCase
             ->assertRedirect(route('profile.edit'))
             ->assertSessionHas('status', 'profile-photo-updated');
 
-        $this->assertNotNull($user->refresh()->profile_photo_path);
-        $this->assertDatabaseHas('profile_photos', ['user_id' => $user->id]);
+        $storedPath = $user->refresh()->profile_photo_path;
+        $this->assertStringStartsWith('supabase:'.$user->id.'/', $storedPath);
+        $this->assertDatabaseMissing('profile_photos', ['user_id' => $user->id]);
 
+        $photoUrl = $user->profilePhotoUrl();
         $this->get(route('profile.edit'))
             ->assertOk()
-            ->assertSee($user->profilePhotoUrl(), false);
-
-        $this->get(route('profile.photo.show'))
-            ->assertOk()
-            ->assertHeader('Content-Type', 'image/png');
+            ->assertSee($photoUrl, false);
 
         $this->post(route('profile.photo.update'), [
             'photo' => $this->fakePng('new-portrait.png'),
         ])->assertRedirect(route('profile.edit'));
-        $this->assertSame(1, \App\Models\ProfilePhoto::count());
+        $this->assertSame(0, ProfilePhoto::count());
 
         $this->delete(route('profile.photo.delete'))
             ->assertRedirect(route('profile.edit'))
@@ -110,32 +111,44 @@ class ProfileTest extends TestCase
         $this->assertNull($user->refresh()->profile_photo_path);
         $this->assertDatabaseMissing('profile_photos', ['user_id' => $user->id]);
         $this->get(route('profile.photo.show'))->assertNotFound();
+        Http::assertSentCount(4);
     }
 
     public function test_profile_photo_survives_logout_and_login(): void
     {
+        $this->fakeSupabaseStorage();
         $user = User::factory()->create();
 
-        $this->actingAs($user)->post(route('profile.photo.update'), ['photo' => $this->fakePng('a.png')]);
+        $this->actingAs($user)
+            ->post(route('profile.photo.update'), ['photo' => $this->fakePng('a.png')])
+            ->assertRedirect(route('profile.edit'));
+        $photoUrl = $user->refresh()->profilePhotoUrl();
+
         $this->post('/logout')->assertRedirect();
         $this->assertGuest();
         $this->get(route('profile.photo.show'))->assertRedirect(route('login'));
 
         $this->post('/login', ['email' => $user->email, 'password' => 'password']);
         $this->assertAuthenticatedAs($user);
-        $this->get(route('profile.photo.show'))->assertOk();
-        $this->get(route('profile.edit'))->assertSee($user->refresh()->profilePhotoUrl(), false);
+        $this->get(route('profile.edit'))->assertSee($photoUrl, false);
+        Http::assertSentCount(1);
     }
 
     public function test_profile_photo_is_only_served_to_its_owner(): void
     {
+        config([
+            'services.supabase.url' => '',
+            'services.supabase.service_key' => null,
+        ]);
         $owner = User::factory()->create();
         $other = User::factory()->create();
 
         $this->actingAs($owner)->post(route('profile.photo.update'), ['photo' => $this->fakePng('a.png')]);
 
+        $this->actingAs($owner)->get(route('profile.photo.show'))->assertOk();
         $this->actingAs($other)->get(route('profile.photo.show'))->assertNotFound();
     }
+
     public function test_profile_photo_upload_rejects_non_image_files(): void
     {
         Storage::fake('public');
@@ -216,7 +229,20 @@ class ProfileTest extends TestCase
         );
     }
 
-    public function test_user_can_delete_their_account(): void
+    private function fakeSupabaseStorage(): void
+    {
+        config([
+            'services.supabase.url' => 'https://storage.example.test',
+            'services.supabase.service_key' => 'test-service-key',
+            'services.supabase.bucket' => 'profile-photos',
+        ]);
+
+        Http::fake([
+            'storage.example.test/*' => Http::response('', 200),
+        ]);
+    }
+
+    public function test_user_can_schedule_account_deletion_without_immediate_removal(): void
     {
         $user = User::factory()->create();
 
@@ -224,14 +250,16 @@ class ProfileTest extends TestCase
             ->actingAs($user)
             ->delete('/profile', [
                 'password' => 'password',
+                'confirmation' => '1',
             ]);
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
+            ->assertRedirect(route('login'));
 
         $this->assertGuest();
-        $this->assertNull($user->fresh());
+        $this->assertNotNull($user->fresh()->deletion_requested_at);
+        $this->assertNotNull($user->fresh()->deletion_scheduled_at);
     }
 
     public function test_correct_password_must_be_provided_to_delete_account(): void
@@ -243,6 +271,7 @@ class ProfileTest extends TestCase
             ->from('/profile')
             ->delete('/profile', [
                 'password' => 'wrong-password',
+                'confirmation' => '1',
             ]);
 
         $response

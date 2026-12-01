@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\NotificationCenter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -13,6 +14,7 @@ use Illuminate\Validation\Rules\Password;
 class PasswordCodeController extends Controller
 {
     private const MINUTES = 10;
+
     private const MAX_ATTEMPTS = 5;
 
     // Step 1: email -> send the 6-digit code
@@ -49,7 +51,7 @@ class PasswordCodeController extends Controller
 
         $request->validate(['code' => ['required', 'digits:6']], [
             'code.required' => 'Please enter the 6-digit code.',
-            'code.digits'   => 'Please enter the 6-digit code.',
+            'code.digits' => 'Please enter the 6-digit code.',
         ]);
 
         $attemptsKey = "pwd_reset_attempts:{$email}";
@@ -60,6 +62,7 @@ class PasswordCodeController extends Controller
         $hash = Cache::get("pwd_reset_code:{$email}");
         if (! $hash || ! Hash::check($request->code, $hash)) {
             Cache::put($attemptsKey, Cache::get($attemptsKey, 0) + 1, now()->addMinutes(self::MINUTES));
+
             return back()->withErrors(['code' => 'That code is wrong or has expired.']);
         }
 
@@ -92,7 +95,7 @@ class PasswordCodeController extends Controller
         return view('auth.reset-password');
     }
 
-    public function reset(Request $request)
+    public function reset(Request $request, NotificationCenter $notifications)
     {
         $email = session('reset_verified');
         if (! $email) {
@@ -104,6 +107,13 @@ class PasswordCodeController extends Controller
         $user = User::where('email', $email)->first();
         if ($user) {
             $user->forceFill(['password' => Hash::make($request->password)])->save();
+            $notifications->send(
+                $user,
+                'account',
+                'Password changed',
+                'Your SpendWise account password was reset.',
+                'password.reset:'.$user->updated_at?->format('YmdHis.u'),
+            );
         }
 
         session()->forget(['reset_email', 'reset_verified']);
@@ -131,6 +141,6 @@ class PasswordCodeController extends Controller
     {
         [$name, $domain] = explode('@', $email);
 
-        return Str::substr($name, 0, 2) . str_repeat('*', max(strlen($name) - 2, 1)) . '@' . $domain;
+        return Str::substr($name, 0, 2).str_repeat('*', max(strlen($name) - 2, 1)).'@'.$domain;
     }
 }

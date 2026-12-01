@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Contracts\AssistantProvider;
+use App\Models\Goal;
+use App\Models\Transaction;
+use App\Observers\GoalObserver;
+use App\Observers\TransactionObserver;
 use App\Services\Ai\AiProviderManager;
 use App\Services\GeminiReportResponder;
 use App\Services\OllamaChatProvider;
@@ -31,5 +35,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         View::composer('layouts.partials.ai-companion', AiCompanionComposer::class);
+        Transaction::observe(TransactionObserver::class);
+        Goal::observe(GoalObserver::class);
     }
 }
