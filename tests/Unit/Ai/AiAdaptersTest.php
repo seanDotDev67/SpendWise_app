@@ -147,8 +147,30 @@ class AiAdaptersTest extends TestCase
     {
         $this->assertTrue($this->gemini()->isConfigured());
         $this->assertFalse($this->gemini(['api_key' => ''])->isConfigured());
+        $this->assertFalse($this->gemini(['model' => null])->isConfigured());
+        $this->assertFalse($this->gemini(['model' => ' '])->isConfigured());
         $this->assertFalse($this->gemini(['endpoint' => 'http://gemini.example.test'])->isConfigured());
         $this->assertFalse($this->gemini(['enabled' => false])->isConfigured());
+    }
+
+    public function test_openai_compatible_errors_and_invalid_success_bodies_are_classified(): void
+    {
+        Http::fake(['groq.example.test/*' => Http::sequence()
+            ->push(['error' => ['code' => 401, 'message' => 'Unauthorized']])
+            ->push(['choices' => []])]);
+
+        foreach ([
+            [AiFailureKind::Auth, 401],
+            [AiFailureKind::BadResponse, null],
+        ] as [$expectedKind, $expectedStatus]) {
+            try {
+                $this->groq()->complete($this->request());
+                $this->fail('Expected a failure.');
+            } catch (AiProviderFailure $failure) {
+                $this->assertSame($expectedKind, $failure->kind);
+                $this->assertSame($expectedStatus, $failure->status);
+            }
+        }
     }
 
     public function test_http_errors_are_classified_and_retry_after_is_read(): void
