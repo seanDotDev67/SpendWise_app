@@ -395,6 +395,29 @@ MAIL_FROM_NAME="${APP_NAME}"
 
 Then run `php artisan config:clear` and request a reset code for an account email you can access. If Google does not offer App Passwords for your account, use an approved SMTP provider instead.
 
+### Email delivery on Render
+
+Render's Free web services block outbound SMTP on ports 25, 465, and 587. Brevo supports port 2525, which avoids that restriction.
+
+In the Render service's environment settings, configure:
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp-relay.brevo.com
+MAIL_PORT=2525
+MAIL_USERNAME=<your-brevo-smtp-login>
+MAIL_PASSWORD=<your-brevo-smtp-key>
+MAIL_FROM_ADDRESS=<your-verified-sender-address>
+MAIL_FROM_NAME=SpendWise
+```
+
+Use your Brevo SMTP login and SMTP key (not the Brevo API key), and a sender address verified in Brevo. Save these values in Render's environment settings and redeploy. Keep the SMTP key out of source control.
+
+See [Render's Free plan limitations](https://render.com/docs/free#free-web-services) and [Brevo's SMTP relay configuration](https://developers.brevo.com/docs/smtp-integration).
+
+If Brevo returns `525 Unauthorized IP address`, authorize the Render service's outbound IP in Brevo under **Settings > Security > Authorized IPs**. Render uses shared regional outbound IP ranges by default; stable IP allowlisting requires [dedicated outbound IPs](https://render.com/docs/dedicated-ips). See [Brevo's IP authorization guide](https://help.brevo.com/hc/en-us/articles/5740111683858-Authorize-and-block-IP-addresses-for-API-and-SMTP-security).
+
 Never post database passwords, `APP_KEY`, AI provider API keys, or other secrets in a GitHub issue, pull request, screenshot, or team chat.
 
 ### SpendWise AI providers and failover

@@ -227,7 +227,7 @@
             const b = f.querySelector('.btn-main');
             if (!b) return;
             b.disabled = true;
-            b.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + f.dataset.loading;
+            b.textContent = f.dataset.loading;
         });
     });
 </script>

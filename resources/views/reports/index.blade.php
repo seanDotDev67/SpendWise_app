@@ -150,54 +150,9 @@
         gap: 12px;
         margin-bottom: 12px;
     }
-    .report-bar-legend, .report-line-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        color: var(--report-muted);
-        font-size: 9px;
-    }
-    .report-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .report-legend-dot { width: 8px; height: 8px; border-radius: 50%; }
     .income-color { background: #24835e; }
     .expense-color { background: #e47782; }
-    .net-color { background: #6885c8; }
-    .report-bars {
-        display: flex;
-        height: 154px;
-        align-items: end;
-        gap: 8px;
-        overflow-x: auto;
-        padding: 12px 3px 0;
-    }
-    .report-month-bars {
-        display: flex;
-        min-width: 32px;
-        height: 100%;
-        flex: 1 0 32px;
-        flex-direction: column;
-        align-items: center;
-        justify-content: end;
-        gap: 5px;
-        color: var(--report-muted);
-        font-size: 8px;
-    }
-    .report-bar-pair {
-        display: flex;
-        width: 100%;
-        height: 128px;
-        align-items: end;
-        justify-content: center;
-        gap: 3px;
-        border-bottom: 1px solid var(--report-border);
-    }
-    .report-bar {
-        width: 9px;
-        min-height: 0;
-        border-radius: 4px 4px 0 0;
-    }
-    .report-bar.income { background: #24835e; }
-    .report-bar.expenses { background: #e47782; }
+    .net-color { background: #536fbd; }
     .report-chart-empty {
         display: grid;
         min-height: 145px;
@@ -256,47 +211,92 @@
         white-space: nowrap;
     }
     .report-category-legend .report-category-percent { color: var(--report-muted); }
+    .report-category-legend .report-category-amount { color: var(--report-ink); font-weight: 600; white-space: nowrap; }
     .report-category-swatch {
         width: 8px;
         height: 8px;
         flex: 0 0 8px;
         border-radius: 50%;
     }
-    .report-trend-svg { display: block; width: 100%; height: 155px; margin-top: 7px; overflow: visible; }
-    .report-grid-line { stroke: rgba(47, 74, 58, .12); stroke-width: .6; }
-    .report-trend-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-    .report-legend-row { display: flex; gap: 10px; font-size: 9px; }
-    .report-cf-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-    .report-cf-summary div { background: rgba(47, 74, 58, .05); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .report-cf-summary span { font-size: 8px; color: var(--report-muted); text-transform: uppercase; letter-spacing: .04em; }
-    .report-cf-summary strong { font-size: 10px; overflow-wrap: anywhere; }
-    .report-cf-summary .pos, .report-cf-val.pos, .report-cf-label .pos { color: #24835e; }
-    .report-cf-summary .neg, .report-cf-val.neg, .report-cf-label .neg { color: #e47782; }
-    .report-cf { display: flex; gap: 10px; height: 180px; margin-top: 12px; padding: 0 4px; position: relative; }
-    .report-cf-col { flex: 1 1 0; min-width: 0; max-width: 90px; margin: 0 auto; display: flex; flex-direction: column; }
-    .report-cf-top, .report-cf-bottom { display: flex; flex-direction: column; align-items: center; }
-    .report-cf-top { justify-content: flex-end; border-bottom: 1px dashed rgba(47, 74, 58, .35); }
-    .report-cf-bottom { justify-content: flex-start; }
-    .report-cf-bar { display: block; width: 62%; min-height: 3px; transition: height .3s; }
-    .report-cf-bar.pos { background: linear-gradient(180deg, #3fae83, #24835e); border-radius: 6px 6px 0 0; }
-    .report-cf-bar.neg { background: linear-gradient(180deg, #e47782, #f0a1a8); border-radius: 0 0 6px 6px; }
-    .report-cf-val { font-size: 9px; font-weight: 700; padding: 2px 0; white-space: nowrap; }
-    .report-cf-labels { display: flex; gap: 10px; margin-top: 6px; padding: 0 4px; }
-    .report-cf-label { flex: 1 1 0; min-width: 0; max-width: 90px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; font-size: 8px; color: var(--report-muted); }
-    .report-cf-label strong { font-size: 9px; color: inherit; }
-    .report-trend-line.income { stroke: #24835e; }
-    .report-trend-line.expenses { stroke: #e47782; }
-    .report-trend-line.net { stroke: #6885c8; }
-    .report-trend-dates {
-        display: flex;
-        justify-content: space-between;
-        gap: 4px;
-        color: var(--report-muted);
-        font-size: 8px;
+    .report-cf-widget { margin-top: 12px; }
+    .report-cf-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .report-cf-total { min-width: 0; padding: 9px 11px; border: 1px solid var(--report-border); border-radius: 9px; background: rgba(47, 74, 58, .035); }
+    .report-cf-total span { display: block; color: var(--report-muted); font-size: 9px; }
+    .report-cf-total strong { display: block; margin-top: 3px; overflow-wrap: anywhere; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .report-cf-total.income strong, .report-cf-total.net.positive strong { color: #24835e; }
+    .report-cf-total.expenses strong, .report-cf-total.net.negative strong { color: #c85e6b; }
+    .report-cf-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+    .report-cf-toolbar p { margin: 0; color: var(--report-muted); font-size: 10px; }
+    .report-cf-ranges { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--report-border); border-radius: 9px; background: rgba(47, 74, 58, .035); }
+    .report-cf-ranges button { min-width: 38px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--report-muted); font: inherit; font-size: 9px; font-weight: 600; cursor: pointer; }
+    .report-cf-ranges button[aria-pressed="true"] { background: #2f704f; color: #fff; box-shadow: 0 1px 3px rgba(47, 74, 58, .18); }
+    .report-cf-ranges button:disabled { opacity: .38; cursor: not-allowed; }
+    .report-cf-ranges button:focus-visible { outline: 2px solid #2f704f; outline-offset: 2px; }
+    .report-cf-viewport { overflow-x: auto; margin-top: 6px; scrollbar-color: rgba(47, 74, 58, .25) transparent; }
+    .report-cf-viewport svg { display: block; width: 100%; background: transparent; }
+    .report-cf-empty { min-height: 300px; display: grid; place-items: center; padding: 24px; color: var(--report-muted); text-align: center; font-size: 12px; }
+    .report-cf-loading { min-height: 270px; display: grid; place-items: center; color: var(--report-muted); font-size: 11px; }
+    .report-cf-grid, .report-cf-xgrid, .report-cf-volume-grid { stroke: rgba(47, 74, 58, .1); stroke-width: 1; }
+    .report-cf-xgrid { stroke: rgba(47, 74, 58, .07); stroke-dasharray: 2 5; }
+    .report-cf-zero { stroke: rgba(47, 74, 58, .3); stroke-width: 1.3; }
+    .report-cf-volume-bg { fill: rgba(47, 74, 58, .025); }
+    .report-cf-axis, .report-cf-month, .report-cf-year, .report-cf-axis-title,
+    .report-cf-volume-title, .report-cf-volume-axis { fill: var(--report-muted); font-family: Inter, sans-serif; font-size: 10px; }
+    .report-cf-axis { font-size: 9px; font-variant-numeric: tabular-nums; }
+    .report-cf-axis-title, .report-cf-volume-title { fill: var(--report-ink); font-size: 9px; font-weight: 600; letter-spacing: .06em; }
+    .report-cf-volume-axis { font-size: 8px; }
+    .report-cf-month { fill: var(--report-ink); font-size: 10px; font-weight: 600; }
+    .report-cf-year { font-size: 9px; }
+    .report-cf-area { stroke: none; }
+    .report-cf-area.positive { fill: rgba(47, 112, 79, .12); }
+    .report-cf-area.negative { fill: rgba(223, 117, 128, .15); }
+    .report-cf-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .report-cf-line-income { stroke: #24835e; stroke-width: 2.5; }
+    .report-cf-line-expenses { stroke: #c85e6b; stroke-width: 2.5; stroke-dasharray: 7 4; }
+    .report-cf-line-net { stroke: #2f4a3a; stroke-width: 3.5; }
+    .report-cf-line-net.negative { stroke: #c85e6b; }
+    .report-cf-point { stroke: #fff; stroke-width: 1.7; }
+    .report-cf-point.income { fill: #24835e; }
+    .report-cf-point.expenses { fill: #c85e6b; }
+    .report-cf-point.net { fill: #2f4a3a; stroke-width: 2; }
+    .report-cf-point.net.negative { fill: #c85e6b; }
+    .report-cf-point.active { transform: scale(1.25); transform-box: fill-box; transform-origin: center; }
+    .report-cf-volume-bar.income { fill: #24835e; }
+    .report-cf-volume-bar.expenses { fill: #c85e6b; }
+    .report-cf-crosshair { pointer-events: none; }
+    .report-cf-crosshair-v { stroke: rgba(47, 74, 58, .55); stroke-width: 1; stroke-dasharray: 3 4; }
+    .report-cf-crosshair-h { stroke: rgba(47, 74, 58, .35); stroke-width: 1; stroke-dasharray: 3 4; }
+    .report-cf-hit { fill: transparent; cursor: crosshair; }
+    .report-cf-hit:focus-visible { outline: none; stroke: #2f704f; stroke-width: 1.5; stroke-dasharray: 3 3; }
+    .report-cf-legend { display: flex; flex-wrap: wrap; gap: 15px; margin: 6px 0 0; color: var(--report-muted); font-size: 10px; }
+    .report-cf-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .report-cf-legend i { width: 17px; height: 3px; border-radius: 3px; background: #24835e; }
+    .report-cf-legend i.expenses { height: 0; border-top: 2px dashed #c85e6b; background: transparent; }
+    .report-cf-legend i.net { height: 0; border-top: 3px solid #2f4a3a; background: transparent; }
+    .report-cf-noscript { color: var(--report-muted); font-size: 10px; }
+    .report-month-chart {
+        overflow-x: auto;
+        margin-top: 12px;
+        scrollbar-color: rgba(47, 74, 58, .25) transparent;
     }
+    .report-month-chart svg { display: block; width: 100%; overflow: visible; }
+    .report-month-grid { stroke: rgba(47, 74, 58, .12); stroke-width: 1; }
+    .report-month-axis, .report-month-label, .report-month-year { fill: var(--report-muted); font-family: Inter, sans-serif; }
+    .report-month-axis { font-size: 10px; }
+    .report-month-label { fill: var(--report-ink); font-size: 10px; font-weight: 600; }
+    .report-month-year { font-size: 9px; }
+    .report-month-bar { stroke: none; }
+    .report-month-bar.income { fill: #24835e; }
+    .report-month-bar.expenses { fill: #df7580; }
+    .report-month-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0 58px; color: var(--report-muted); font-size: 10px; }
+    .report-month-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .report-month-legend i { width: 9px; height: 9px; border-radius: 3px; background: #24835e; }
+    .report-month-legend span:nth-child(2) i { background: #df7580; }
+    .report-month-legend .net-color { border-radius: 50%; background: #536fbd; }
     .report-top-list { display: grid; gap: 10px; margin-top: 12px; }
     .report-top-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; font-size: 10px; }
     .report-top-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .report-top-rank { display: inline-grid; width: 20px; height: 20px; margin-right: 6px; place-items: center; border-radius: 50%; background: rgba(47, 74, 58, .08); color: var(--report-muted); font-size: 9px; }
     .report-top-amount { color: var(--report-muted); }
     .report-top-track { grid-column: 1 / -1; height: 5px; overflow: hidden; border-radius: 999px; background: #e8e8df; }
     .report-top-fill { height: 100%; border-radius: inherit; }
@@ -433,6 +433,12 @@
         .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .report-chart-grid { grid-template-columns: minmax(0, 1fr); }
         .report-category-chart { justify-content: flex-start; }
+        .report-category-legend { max-height: 200px; overflow-y: auto; }
+        .report-month-legend { margin-left: 0; }
+        .report-cf-legend { margin-left: 0; }
+        .report-cf-summary { gap: 5px; }
+        .report-cf-total { padding: 8px; }
+        .report-cf-total strong { font-size: 11px; }
     }
 
     /* ===== Bigger content (same layout, readable size like Categories) ===== */
@@ -513,35 +519,13 @@
                     <div class="report-card-heading">
                         <div>
                             <h2 id="income-expenses-title">Income vs. Expenses</h2>
-                            <p class="report-card-subtitle">Monthly totals in the selected range</p>
-                        </div>
-                        <div class="report-bar-legend" aria-label="Chart legend">
-                            <span class="report-legend-item"><i class="report-legend-dot income-color"></i> Income</span>
-                            <span class="report-legend-item"><i class="report-legend-dot expense-color"></i> Expenses</span>
+                            <p class="report-card-subtitle">Monthly totals in the selected range · amounts in Philippine pesos</p>
                         </div>
                     </div>
                     @if ($report['transactionCount'] === 0)
                         <div class="report-chart-empty">No transactions recorded in this date range.</div>
                     @else
-                        <div class="report-bars" role="img" aria-label="Monthly income and expense comparison">
-                            @foreach ($report['incomeExpenseBars'] as $month)
-                                @php
-                                    $monthNet = (float) $month['income'] - (float) $month['expenses'];
-                                    $monthRows = [
-                                        ['k' => 'income', 'l' => 'Income', 'v' => '₱'.number_format($month['income'], 2)],
-                                        ['k' => 'expenses', 'l' => 'Expenses', 'v' => '₱'.number_format($month['expenses'], 2)],
-                                        ['l' => 'Net', 'v' => ($monthNet < 0 ? '-' : '').'₱'.number_format(abs($monthNet), 2)],
-                                    ];
-                                @endphp
-                                <div class="report-month-bars" data-tip-title="{{ $month['label'] }}" data-tip-rows="{{ json_encode($monthRows) }}">
-                                    <div class="report-bar-pair">
-                                        <span class="report-bar income" style="height: {{ $month['incomeHeight'] }}%"></span>
-                                        <span class="report-bar expenses" style="height: {{ $month['expenseHeight'] }}%"></span>
-                                    </div>
-                                    <span>{{ \Carbon\Carbon::createFromFormat('Y-m', $month['key'])->format('M') }}</span>
-                                </div>
-                            @endforeach
-                        </div>
+                        <x-report-income-expense-chart :months="$report['monthly']" />
                     @endif
                 </section>
 
@@ -566,11 +550,12 @@
                                 </div>
                             </div>
                             <ul class="report-category-legend">
-                                @foreach ($report['categories']->take(5) as $category)
+                                @foreach ($report['categories'] as $category)
                                     <li data-hl="cat:{{ $loop->index }}">
                                         <span class="report-category-swatch" style="background: {{ $category['color'] }}"></span>
                                         <span class="report-category-name">{{ $category['name'] }}</span>
                                         <span class="report-category-percent">{{ $category['percentage'] }}%</span>
+                                        <span class="report-category-amount">₱{{ number_format($category['spent'], 2) }}</span>
                                     </li>
                                 @endforeach
                             </ul>
@@ -582,73 +567,13 @@
                     <div class="report-card-heading">
                         <div>
                             <h2 id="monthly-trend-title">Monthly Cash Flow</h2>
-                            <p class="report-card-subtitle">Income, expenses, and net cash flow</p>
-                        </div>
-                        <div class="report-legend-row">
-                            <span class="report-legend-item"><i class="report-legend-dot income-color"></i> Surplus</span>
-                            <span class="report-legend-item"><i class="report-legend-dot expense-color"></i> Deficit</span>
+                            <p class="report-card-subtitle">Income, expenses and net cash flow by month · hover or focus a month for exact amounts</p>
                         </div>
                     </div>
                     @if ($report['transactionCount'] === 0)
                         <div class="report-chart-empty">No monthly trend is available until transactions are recorded.</div>
                     @else
-                        @php
-                            $months = $report['monthly']->values();
-                            $maxPos = max(0, (float) $months->max('net'));
-                            $maxNeg = abs(min(0, (float) $months->min('net')));
-                            $posShare = ($maxPos + $maxNeg) > 0 ? $maxPos / ($maxPos + $maxNeg) : 1;
-                            $posShare = $maxNeg == 0 ? 1 : ($maxPos == 0 ? 0 : max(0.2, min(0.8, $posShare)));
-                            $totalNet = (float) $months->sum('net');
-                            $best = $months->sortByDesc('net')->first();
-                            $avg = $months->count() ? $totalNet / $months->count() : 0;
-                            $short = function (float $v): string {
-                                $a = abs($v);
-                                $s = $a >= 1000000 ? number_format($a / 1000000, 1) . 'M' : ($a >= 1000 ? number_format($a / 1000, 1) . 'k' : number_format($a, 0));
-                                return ($v < 0 ? '-' : '') . '₱' . $s;
-                            };
-                        @endphp
-                        <div class="report-cf-summary">
-                            <div><span>Total net</span><strong class="{{ $totalNet < 0 ? 'neg' : 'pos' }}">{{ $totalNet < 0 ? '-' : '+' }}₱{{ number_format(abs($totalNet), 2) }}</strong></div>
-                            <div><span>Avg / month</span><strong class="{{ $avg < 0 ? 'neg' : 'pos' }}">{{ $avg < 0 ? '-' : '+' }}₱{{ number_format(abs($avg), 2) }}</strong></div>
-                            <div><span>Best month</span><strong>{{ $best['label'] }}</strong></div>
-                        </div>
-                        <div class="report-cf" role="img" aria-label="Monthly net cash flow columns">
-                            @foreach ($months as $m)
-                                @php
-                                    $up = $m['net'] >= 0;
-                                    $h = $up
-                                        ? ($maxPos > 0 ? max(3, round($m['net'] / $maxPos * 100)) : 0)
-                                        : ($maxNeg > 0 ? max(3, round(abs($m['net']) / $maxNeg * 100)) : 0);
-                                @endphp
-                                <div class="report-cf-col" data-tip-title="{{ $m['label'] }}" data-tip-rows="{{ json_encode([
-                                    ['l' => 'Income', 'v' => '₱'.number_format($m['income'], 2)],
-                                    ['l' => 'Expenses', 'v' => '₱'.number_format($m['expenses'], 2)],
-                                    ['l' => 'Net', 'v' => ($m['net'] < 0 ? '-' : '').'₱'.number_format(abs($m['net']), 2)],
-                                ]) }}">
-                                    <div class="report-cf-top" style="height: {{ round($posShare * 100, 2) }}%">
-                                        @if ($up)
-                                            <span class="report-cf-val pos">{{ $short((float) $m['net']) }}</span>
-                                            <i class="report-cf-bar pos" style="height: {{ $h }}%"></i>
-                                        @endif
-                                    </div>
-                                    <div class="report-cf-bottom" style="height: {{ round((1 - $posShare) * 100, 2) }}%">
-                                        @unless ($up)
-                                            <i class="report-cf-bar neg" style="height: {{ $h }}%"></i>
-                                            <span class="report-cf-val neg">{{ $short((float) $m['net']) }}</span>
-                                        @endunless
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                        <div class="report-cf-labels">
-                            @foreach ($months as $m)
-                                <div class="report-cf-label">
-                                    <strong>{{ $m['label'] }}</strong>
-                                    <span class="pos">▲ {{ $short((float) $m['income']) }}</span>
-                                    <span class="neg">▼ {{ $short((float) $m['expenses']) }}</span>
-                                </div>
-                            @endforeach
-                        </div>
+                        <x-report-monthly-cashflow-chart :months="$report['monthly']" />
                     @endif
                 </section>
 
@@ -666,7 +591,7 @@
                             @foreach ($report['topCategories'] as $category)
                                 <div class="report-top-item" data-tip-title="{{ $category['name'] }}" data-tip-color="{{ $category['color'] }}"
                                      data-tip-rows="{{ json_encode([['l' => 'Spent', 'v' => '₱'.number_format($category['spent'], 2)], ['l' => 'Share of expenses', 'v' => $category['percentage'].'%']]) }}">
-                                    <span class="report-top-name">{{ $category['name'] }}</span>
+                                    <span class="report-top-name"><span class="report-top-rank">{{ $loop->iteration }}</span>{{ $category['name'] }}</span>
                                     <span class="report-top-amount">₱{{ number_format($category['spent'], 2) }} · {{ $category['percentage'] }}%</span>
                                     <div class="report-top-track">
                                         <div class="report-top-fill" style="width: {{ min(100, $category['percentage']) }}%; background: {{ $category['color'] }}"></div>

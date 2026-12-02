@@ -18,18 +18,6 @@ class ReportDataService
             $endDate->toDateString(),
         ]);
 
-        $totals = (clone $transactions)
-            ->selectRaw(
-                'COALESCE(SUM(CASE WHEN type = ? THEN amount ELSE 0 END), 0) as income,
-                 COALESCE(SUM(CASE WHEN type = ? THEN amount ELSE 0 END), 0) as expenses,
-                 COUNT(*) as transaction_count',
-                ['income', 'expense']
-            )
-            ->first();
-
-        $income = round((float) $totals->income, 2);
-        $expenses = round((float) $totals->expenses, 2);
-
         $categoryRows = (clone $transactions)
             ->join('categories', function ($join): void {
                 $join->on('categories.id', '=', 'transactions.category_id')
@@ -41,6 +29,41 @@ class ReportDataService
             ->groupBy('categories.id', 'categories.name', 'categories.color')
             ->orderByDesc('spent')
             ->get();
+
+        $monthlyRows = (clone $transactions)
+            ->selectRaw(
+                "SUBSTR(date, 1, 7) as month,
+                 COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) as income,
+                 COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) as expenses,
+                 COUNT(*) as transaction_count"
+            )
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get()
+            ->keyBy('month');
+
+        $monthly = collect(CarbonPeriod::create(
+            $startDate->copy()->startOfMonth(),
+            '1 month',
+            $endDate->copy()->startOfMonth()
+        ))->map(function (Carbon $month) use ($monthlyRows): array {
+            $key = $month->format('Y-m');
+            $row = $monthlyRows->get($key);
+            $monthIncome = round((float) ($row->income ?? 0), 2);
+            $monthExpenses = round((float) ($row->expenses ?? 0), 2);
+
+            return [
+                'key' => $key,
+                'label' => $month->format('M Y'),
+                'income' => $monthIncome,
+                'expenses' => $monthExpenses,
+                'net' => round($monthIncome - $monthExpenses, 2),
+                'transactionCount' => (int) ($row->transaction_count ?? 0),
+            ];
+        });
+        $income = round((float) $monthly->sum('income'), 2);
+        $expenses = round((float) $monthly->sum('expenses'), 2);
+        $transactionCount = (int) $monthly->sum('transactionCount');
 
         $fallbackColors = [
             '#2F4A3A',
@@ -66,36 +89,6 @@ class ReportDataService
             ]
         );
 
-        $monthlyRows = (clone $transactions)
-            ->selectRaw(
-                "SUBSTR(date, 1, 7) as month,
-                 COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) as income,
-                 COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) as expenses"
-            )
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get()
-            ->keyBy('month');
-
-        $monthly = collect(CarbonPeriod::create(
-            $startDate->copy()->startOfMonth(),
-            '1 month',
-            $endDate->copy()->startOfMonth()
-        ))->map(function (Carbon $month) use ($monthlyRows): array {
-            $key = $month->format('Y-m');
-            $row = $monthlyRows->get($key);
-            $monthIncome = round((float) ($row->income ?? 0), 2);
-            $monthExpenses = round((float) ($row->expenses ?? 0), 2);
-
-            return [
-                'key' => $key,
-                'label' => $month->format('M Y'),
-                'income' => $monthIncome,
-                'expenses' => $monthExpenses,
-                'net' => round($monthIncome - $monthExpenses, 2),
-            ];
-        });
-
         $recentTransactions = (clone $transactions)
             ->with('category:id,name,type')
             ->orderByDesc('date')
@@ -107,7 +100,7 @@ class ReportDataService
             'income' => $income,
             'expenses' => $expenses,
             'net' => round($income - $expenses, 2),
-            'transactionCount' => (int) $totals->transaction_count,
+            'transactionCount' => $transactionCount,
             'categories' => $categories,
             'topCategories' => $categories->take(5),
             'monthly' => $monthly,

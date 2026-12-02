@@ -72,8 +72,11 @@
         .sw-donut { width: clamp(96px, 9.5vw, 124px); height: clamp(96px, 9.5vw, 124px); }
         .sw-donut-hole { inset: 19%; text-align: center; padding: 6px; }
         .sw-spending-breakdown { flex-wrap: wrap; }
-        .sw-spending-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-        .sw-spending-legend li { min-width: 0; overflow-wrap: anywhere; }
+        .sw-spending-legend { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 8px; }
+        .sw-spending-legend li { display: flex; min-width: 0; align-items: flex-start; gap: 7px; overflow-wrap: anywhere; }
+        .sw-spending-legend-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+        .sw-spending-legend-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sw-spending-legend-copy small, .sw-spending-share { color: inherit; opacity: .72; white-space: nowrap; }
         .sw-calendar-card { max-width: 420px; margin-inline: auto; }
         .sw-cal { font-size: 10px; }
         .sw-cal .day { width: 22px; height: 22px; }
@@ -91,14 +94,36 @@
             outline-offset: 3px;
         }
         .sw-empty-state { display: flex; min-height: 100%; flex-direction: column; justify-content: center; padding: 24px; }
-        .sw-cashflow-track { height: 10px; border-radius: 999px; background: rgba(47, 74, 58, .12); overflow: hidden; }
-        .sw-cashflow-fill { height: 100%; border-radius: inherit; background: var(--sw-sidebar); transform: scaleX(0); transform-origin: left center; animation: sw-cashflow-in .8s .15s ease-out forwards; }
-        .sw-cashflow-fill.expenses { background: var(--sw-pink-dark); }
+        .sw-cashflow-waterfall { overflow-x: auto; margin: 4px -4px 0; scrollbar-color: rgba(47, 74, 58, .25) transparent; }
+        .sw-cashflow-waterfall svg { display: block; width: 100%; min-width: 540px; }
+        .sw-cashflow-grid, .sw-trend-grid { stroke: rgba(47, 74, 58, .12); stroke-width: 1; }
+        .sw-cashflow-zero { stroke: rgba(47, 74, 58, .5); stroke-width: 1.5; }
+        .sw-cashflow-axis, .sw-cashflow-label, .sw-trend-axis, .sw-trend-month { fill: #78847d; font-family: Inter, sans-serif; }
+        .sw-cashflow-axis, .sw-trend-axis { font-size: 10px; }
+        .sw-cashflow-label { fill: var(--sw-dark); font-size: 11px; font-weight: 600; }
+        .sw-cashflow-bar { stroke: none; }
+        .sw-cashflow-bar.income { fill: #24835e; }
+        .sw-cashflow-bar.expenses { fill: #df7580; }
+        .sw-cashflow-bar.net-positive { fill: #6885c8; }
+        .sw-cashflow-bar.net-negative { fill: #bd5d69; }
+        .sw-cashflow-connector { stroke: rgba(47, 74, 58, .45); stroke-width: 1; stroke-dasharray: 4 4; }
+        .sw-cashflow-mark { fill: #6885c8; stroke: #fafaf8; stroke-width: 2; cursor: pointer; }
+        .sw-waterfall-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; color: #78847d; font-size: 10px; }
+        .sw-waterfall-legend span { display: inline-flex; align-items: center; gap: 5px; }
+        .sw-waterfall-legend i { width: 9px; height: 9px; border-radius: 2px; background: #24835e; }
+        .sw-waterfall-legend .expense i { background: #df7580; }
+        .sw-waterfall-legend .net i { border-radius: 50%; background: #6885c8; }
+        .sw-trend-scroll { overflow-x: auto; margin-top: 10px; scrollbar-color: rgba(47, 74, 58, .25) transparent; }
+        .sw-trend-scroll svg { display: block; width: 100%; min-width: 620px; overflow: visible; }
+        .sw-trend-area { fill: rgba(223, 117, 128, .15); }
+        .sw-trend-line { fill: none; stroke: #df7580; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+        .sw-trend-point { fill: #df7580; stroke: #fafaf8; stroke-width: 2.5; cursor: pointer; }
+        .sw-trend-month { font-size: 10px; }
+        .sw-trend-empty { padding: 32px 12px; color: #78847d; font-size: 12px; text-align: center; }
         .sw-transaction-row + .sw-transaction-row { border-top: 1px solid rgba(47, 74, 58, .1); }
         @keyframes sw-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes sw-progress-in { to { transform: scaleX(var(--sw-progress, 1)); } }
         @keyframes sw-donut-sweep { to { --sw-donut-progress: 100%; } }
-        @keyframes sw-cashflow-in { to { transform: scaleX(1); } }
 
         @media (max-width: 991.98px) {
             .sw-right { padding: 0; }
@@ -197,11 +222,15 @@
                                                 <span style="font-size:9px">This month</span>
                                             </div>
                                         </div>
-                                        <ul class="sw-spending-legend list-unstyled mb-0" style="font-size:11px">
+                                        <ul class="sw-spending-legend list-unstyled mb-0" style="font-size:10px">
                                             @forelse ($spendingCategories as $category)
                                                 <li class="d-flex align-items-center gap-2 mb-2" data-hl="dash:{{ $loop->index }}">
                                                     <span class="dot" style="background: {{ $category['color'] }}"></span>
-                                                    <span>{{ $category['name'] }}</span>
+                                                    <span class="sw-spending-legend-copy">
+                                                        <strong>{{ $category['name'] }}</strong>
+                                                        <small>₱{{ number_format($category['spent'], 2) }}</small>
+                                                    </span>
+                                                    <span class="sw-spending-share">{{ $category['percentage'] }}%</span>
                                                 </li>
                                             @empty
                                                 <li class="text-muted">No expenses recorded this month.</li>
@@ -214,7 +243,10 @@
                             <div class="col-lg-6">
                                 <div class="sw-card rounded-2xl shadow-sm bg-white h-100 sw-entrance">
                                     <div class="d-flex justify-content-between align-items-start">
-                                        <h3 class="serif fw-bold fs-5">Spending by category</h3>
+                                        <div>
+                                            <h3 class="serif fw-bold fs-5 mb-0">Spending by category</h3>
+                                            <small class="text-muted" style="font-size:10px">Ranked by this month’s recorded expenses</small>
+                                        </div>
                                         @if (Route::has('categories.index'))
                                             <a href="{{ route('categories.index') }}" class="text-dark text-decoration-none" style="font-size:9px">Categories</a>
                                         @endif
@@ -245,6 +277,21 @@
                             </div>
                         </div>
 
+                        <div class="row g-3 mt-1">
+                            <div class="col-12">
+                                <section class="sw-card sw-entrance" aria-labelledby="spending-trend-title">
+                                    <div class="d-flex align-items-start justify-content-between gap-3">
+                                        <div>
+                                            <h3 id="spending-trend-title" class="serif fw-bold fs-5 mb-0">Spending trend</h3>
+                                            <small class="text-muted" style="font-size:10px">Recorded expenses by month · last six months</small>
+                                        </div>
+                                        <span class="sw-stat-icon" style="background:var(--sw-pink-dark)"><i class="bi bi-graph-down"></i></span>
+                                    </div>
+                                    <x-dashboard-spending-trend :months="$spendingTrend" />
+                                </section>
+                            </div>
+                        </div>
+
                         {{-- Bottom row --}}
                         <div class="row g-3 mt-1">
                             <div class="col-lg-5">
@@ -253,25 +300,77 @@
                                         <span class="sw-stat-icon" style="background:var(--sw-sidebar)"><i class="bi bi-cash-stack"></i></span>
                                         <div>
                                             <h3 class="serif fw-bold fs-5 mb-0">Monthly cash flow</h3>
-                                            <small class="text-muted">{{ $now->format('F Y') }}</small>
+                                            <small class="text-muted">Income, expenses, and net · {{ $now->format('F Y') }}</small>
                                         </div>
                                     </div>
-                                    <div class="d-flex justify-content-between small mb-2">
-                                        <span>Income</span><strong>₱ {{ number_format($income, 2) }}</strong>
-                                    </div>
-                                    <div class="sw-cashflow-track mb-3" role="img" aria-label="Monthly income">
-                                        <div class="sw-cashflow-fill" style="width:100%"></div>
-                                    </div>
-                                    <div class="d-flex justify-content-between small mb-2">
-                                        <span>Expenses</span><strong>₱ {{ number_format($expenses, 2) }}</strong>
-                                    </div>
-                                    <div class="sw-cashflow-track mb-3" role="img" aria-label="Monthly expenses relative to income">
-                                        @php $cashflowExpensePct = min(100, max(0, $income > 0 ? $expenses / $income * 100 : 0)); @endphp
-                                        <div class="sw-cashflow-fill expenses" style="width:{{ $cashflowExpensePct }}%"></div>
-                                    </div>
-                                    <div class="d-flex justify-content-between small pt-2 border-top">
-                                        <span>Net this month</span><strong>₱ {{ number_format($monthlyNet, 2) }}</strong>
-                                    </div>
+                                    @php
+                                        $cashflowMinimum = min(0, $monthlyNet);
+                                        $cashflowMaximum = max(0, $income);
+                                        $cashflowMaximum = $cashflowMaximum <= $cashflowMinimum
+                                            ? $cashflowMinimum + 1
+                                            : $cashflowMaximum;
+                                        $cashflowTop = 18;
+                                        $cashflowBottom = 174;
+                                        $cashflowHeight = $cashflowBottom - $cashflowTop;
+                                        $cashflowY = fn (float $value): float => $cashflowTop + (($cashflowMaximum - $value) / ($cashflowMaximum - $cashflowMinimum)) * $cashflowHeight;
+                                        $cashflowBaseline = $cashflowY(0);
+                                        $incomeY = $cashflowY($income);
+                                        $netY = $cashflowY($monthlyNet);
+                                    @endphp
+                                    @if ($income > 0 || $expenses > 0)
+                                        <div class="sw-cashflow-waterfall" role="group" aria-label="Monthly cash flow waterfall">
+                                            <svg viewBox="0 0 560 214" role="img" aria-label="Income, expenses, and resulting net cash flow with currency scale">
+                                                <title>{{ $now->format('F Y') }} cash flow bridge</title>
+                                                <desc>Income adds to cash, expenses subtract from income, and the final column shows the net result.</desc>
+                                                @for ($tick = 0; $tick <= 4; $tick++)
+                                                    @php
+                                                        $tickValue = $cashflowMaximum - (($cashflowMaximum - $cashflowMinimum) * $tick / 4);
+                                                        $tickY = $cashflowY($tickValue);
+                                                        $absoluteTick = abs($tickValue);
+                                                        $tickLabel = $absoluteTick >= 1000000
+                                                            ? number_format($absoluteTick / 1000000, 1).'m'
+                                                            : ($absoluteTick >= 1000 ? number_format($absoluteTick / 1000, 1).'k' : number_format($absoluteTick, 0));
+                                                    @endphp
+                                                    <line class="sw-cashflow-grid" x1="58" y1="{{ $tickY }}" x2="548" y2="{{ $tickY }}"></line>
+                                                    <text class="sw-cashflow-axis" x="50" y="{{ $tickY + 3 }}" text-anchor="end">{{ $tickValue < 0 ? '-' : '' }}₱{{ $tickLabel }}</text>
+                                                @endfor
+                                                <line class="sw-cashflow-zero" x1="58" y1="{{ $cashflowBaseline }}" x2="548" y2="{{ $cashflowBaseline }}"></line>
+                                                <line class="sw-cashflow-connector" x1="183" y1="{{ $incomeY }}" x2="277" y2="{{ $incomeY }}"></line>
+                                                <line class="sw-cashflow-connector" x1="323" y1="{{ $netY }}" x2="417" y2="{{ $netY }}"></line>
+                                                <g data-tip-title="Income" data-tip-rows="{{ json_encode([['l' => 'Income received', 'v' => '₱'.number_format($income, 2)]]) }}">
+                                                    <rect class="sw-cashflow-bar income" x="137" y="{{ min($cashflowBaseline, $incomeY) }}" width="46" height="{{ abs($cashflowBaseline - $incomeY) }}" rx="5">
+                                                        <title>Income: ₱{{ number_format($income, 2) }}</title>
+                                                    </rect>
+                                                    <text class="sw-cashflow-label" x="160" y="198" text-anchor="middle">Income</text>
+                                                </g>
+                                                <g data-tip-title="Expenses" data-tip-rows="{{ json_encode([['l' => 'Expenses paid', 'v' => '₱'.number_format($expenses, 2)]]) }}">
+                                                    <rect class="sw-cashflow-bar expenses" x="277" y="{{ min($incomeY, $netY) }}" width="46" height="{{ abs($incomeY - $netY) }}" rx="5">
+                                                        <title>Expenses: ₱{{ number_format($expenses, 2) }}</title>
+                                                    </rect>
+                                                    <text class="sw-cashflow-label" x="300" y="198" text-anchor="middle">Expenses</text>
+                                                </g>
+                                                <g data-tip-title="Net cash flow" data-tip-color="#6885c8"
+                                                   data-tip-rows="{{ json_encode([
+                                                       ['l' => 'Income', 'v' => '₱'.number_format($income, 2)],
+                                                       ['l' => 'Expenses', 'v' => '₱'.number_format($expenses, 2)],
+                                                       ['l' => 'Net cash flow', 'v' => ($monthlyNet < 0 ? '-' : '').'₱'.number_format(abs($monthlyNet), 2)],
+                                                   ]) }}">
+                                                    <rect class="sw-cashflow-bar net-{{ $monthlyNet < 0 ? 'negative' : 'positive' }}" x="417" y="{{ min($cashflowBaseline, $netY) }}" width="46" height="{{ abs($cashflowBaseline - $netY) }}" rx="5">
+                                                        <title>Net cash flow: {{ $monthlyNet < 0 ? '-' : '' }}₱{{ number_format(abs($monthlyNet), 2) }}</title>
+                                                    </rect>
+                                                    <circle class="sw-cashflow-mark" cx="440" cy="{{ $netY }}" r="5"></circle>
+                                                    <text class="sw-cashflow-label" x="440" y="198" text-anchor="middle">Net</text>
+                                                </g>
+                                            </svg>
+                                        </div>
+                                        <div class="sw-waterfall-legend" aria-label="Chart legend">
+                                            <span><i></i> Income added</span>
+                                            <span class="expense"><i></i> Expenses deducted</span>
+                                            <span class="net"><i></i> Net result</span>
+                                        </div>
+                                    @else
+                                        <p class="small text-muted mb-0">No income or expenses recorded this month yet.</p>
+                                    @endif
                                 </div>
                             </div>
                             <div class="col-lg-7">

@@ -15,8 +15,6 @@
     }
     html.sw-cursor-on .sw-cursor-dot, html.sw-cursor-on .sw-cursor-ring { opacity: 1; }
     html.sw-cursor-on.sw-cursor-hover .sw-cursor-ring { width: 54px; height: 54px; margin: -27px 0 0 -27px; background-color: rgba(255, 255, 255, .15); }
-    html.sw-cursor-on.sw-cursor-down .sw-cursor-dot { scale: .6; }
-    html.sw-cursor-on.sw-cursor-down .sw-cursor-ring { scale: .85; }
 </style>
 <script>
     (function () {
@@ -59,12 +57,9 @@
             root.classList.toggle('sw-cursor-hover', !!hit);
         });
 
-        document.addEventListener('pointerdown', function () { root.classList.add('sw-cursor-down'); });
-        document.addEventListener('pointerup', function () { root.classList.remove('sw-cursor-down'); });
-
         // Leaving the window: hide the custom cursor so the native one returns.
         document.addEventListener('mouseout', function (e) {
-            if (!e.relatedTarget) root.classList.remove('sw-cursor-on', 'sw-cursor-hover', 'sw-cursor-down');
+            if (!e.relatedTarget) root.classList.remove('sw-cursor-on', 'sw-cursor-hover');
         });
     })();
 </script>

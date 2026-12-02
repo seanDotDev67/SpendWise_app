@@ -71,10 +71,63 @@ class ReportsTest extends TestCase
             ->assertSee('₱5,000.00')
             ->assertSee('₱1,200.50')
             ->assertSee('₱3,799.50')
+            ->assertSee('Monthly cash-flow trend', false)
+            ->assertSee('data-cf-chart', false)
+            ->assertSee('data-cf-range="ALL"', false)
+            ->assertSee('Income total')
+            ->assertSee('Expenses total')
+            ->assertSee('Net cash flow')
             ->assertSee('Groceries')
             ->assertSee('Payday')
             ->assertDontSee('Previous month meal')
             ->assertDontSee('Private purchase')
+            ->assertDontSee('9,000.00');
+    }
+
+    public function test_cash_flow_range_controls_use_only_available_months_in_the_selected_report_range(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));
+        $user = User::factory()->create();
+        $incomeCategory = $user->categories()->create(['name' => 'Salary', 'type' => 'income']);
+        $expenseCategory = $user->categories()->create(['name' => 'Food', 'type' => 'expense']);
+
+        $user->transactions()->create([
+            'category_id' => $incomeCategory->id,
+            'amount' => 1000,
+            'type' => 'income',
+            'description' => 'August income',
+            'date' => '2026-08-15',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $expenseCategory->id,
+            'amount' => 200,
+            'type' => 'expense',
+            'description' => 'October groceries',
+            'date' => '2026-10-12',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $incomeCategory->id,
+            'amount' => 9000,
+            'type' => 'income',
+            'description' => 'Outside selected range',
+            'date' => '2026-07-31',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('reports.index', [
+                'start_date' => '2026-08-01',
+                'end_date' => '2026-10-31',
+            ]))
+            ->assertOk()
+            ->assertSee('data-cf-range="3M"', false)
+            ->assertSee('data-cf-range="1Y"', false)
+            ->assertSee('Aug 2026')
+            ->assertSee('Sep 2026')
+            ->assertSee('Oct 2026')
+            ->assertDontSee('Jul 2026')
+            ->assertSee('₱1,000.00')
+            ->assertSee('₱200.00')
+            ->assertSee('₱800.00')
             ->assertDontSee('9,000.00');
     }
 
@@ -269,6 +322,46 @@ class ReportsTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('answer', 'There are no transactions in the selected range yet. Once you record some activity, I can help you make sense of it.');
+    }
+
+    public function test_monthly_charts_handle_income_only_and_expense_only_ranges(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));
+        $user = User::factory()->create();
+        $incomeCategory = $user->categories()->create(['name' => 'Salary', 'type' => 'income']);
+        $expenseCategory = $user->categories()->create(['name' => 'Food', 'type' => 'expense']);
+
+        $user->transactions()->create([
+            'category_id' => $incomeCategory->id,
+            'amount' => 100.25,
+            'type' => 'income',
+            'date' => '2026-10-05',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $expenseCategory->id,
+            'amount' => 40.50,
+            'type' => 'expense',
+            'date' => '2026-10-15',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('reports.index', [
+                'start_date' => '2026-10-01',
+                'end_date' => '2026-10-10',
+            ]))
+            ->assertOk()
+            ->assertSee('Income: ₱100.25')
+            ->assertSee('Expenses: ₱0.00')
+            ->assertSee('No expenses recorded in this date range.');
+
+        $this->get(route('reports.index', [
+            'start_date' => '2026-10-11',
+            'end_date' => '2026-10-20',
+        ]))
+            ->assertOk()
+            ->assertSee('Income: ₱0.00')
+            ->assertSee('Expenses: ₱40.50')
+            ->assertSee('Food');
     }
 
     public function test_report_date_range_and_assistant_questions_are_validated(): void
