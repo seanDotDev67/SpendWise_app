@@ -40,7 +40,9 @@ class DashboardTest extends TestCase
             ->assertSee(route('logout'), false)
             ->assertSee('Log out')
             ->assertSee('Recent transactions')
-            ->assertSee('No expenses recorded this month.');
+            ->assertSee('No expenses recorded this month.')
+            ->assertSee('No income or expenses recorded this month yet.')
+            ->assertSee('No spending trend is available for the last six months yet.');
     }
 
     public function test_calendar_highlights_today_in_the_application_timezone(): void
@@ -212,6 +214,52 @@ class DashboardTest extends TestCase
             ->assertDontSee('7,000.00');
     }
 
+    public function test_dashboard_spending_trend_uses_six_month_user_scoped_expense_totals(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 12:00:00'));
+        $user = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $food = $user->categories()->create(['name' => 'Food', 'type' => 'expense']);
+        $salary = $user->categories()->create(['name' => 'Salary', 'type' => 'income']);
+        $otherFood = $otherUser->categories()->create(['name' => 'Private food', 'type' => 'expense']);
+
+        $user->transactions()->create([
+            'category_id' => $food->id,
+            'amount' => 100,
+            'type' => 'expense',
+            'date' => '2026-12-01',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $food->id,
+            'amount' => 300,
+            'type' => 'expense',
+            'date' => '2026-11-15',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $salary->id,
+            'amount' => 50000,
+            'type' => 'income',
+            'date' => '2026-11-10',
+        ]);
+        $otherUser->transactions()->create([
+            'category_id' => $otherFood->id,
+            'amount' => 9000,
+            'type' => 'expense',
+            'date' => '2026-11-15',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Spending trend')
+            ->assertSee('Nov 2026')
+            ->assertSee('₱300.00')
+            ->assertSee('₱100.00')
+            ->assertSee('sw-trend-line')
+            ->assertDontSee('9,000.00')
+            ->assertSee('sw-cashflow-waterfall');
+    }
+
     public function test_dashboard_coach_gives_grounded_saving_guidance_from_monthly_activity(): void
     {
         $user = User::factory()->create();
@@ -291,6 +339,7 @@ class DashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Spending is ahead of recorded income')
+            ->assertSee('sw-cashflow-bar net-negative')
             ->assertSee('₱200.00 more than your recorded income')
             ->assertSee('This may be a timing issue or missing income')
             ->assertSee('before making cuts to essentials')

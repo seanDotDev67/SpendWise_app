@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Transaction;
 use App\Services\SpendingHabitAnalyzer;
 use App\Support\CategoryColor;
+use Carbon\CarbonPeriod;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -38,6 +39,29 @@ class DashboardController extends Controller
                 ['income', 'expense']
             )
             ->first();
+
+        $trendStart = $now->copy()->subMonthsNoOverflow(5)->startOfMonth();
+        $trendRows = Transaction::query()
+            ->where('user_id', $user->id)
+            ->where('type', 'expense')
+            ->whereBetween('date', [$trendStart->toDateString(), $now->toDateString()])
+            ->selectRaw("SUBSTR(date, 1, 7) as month, COALESCE(SUM(amount), 0) as expenses")
+            ->groupBy('month')
+            ->get()
+            ->keyBy('month');
+        $spendingTrend = collect(CarbonPeriod::create(
+            $trendStart,
+            '1 month',
+            $now->copy()->startOfMonth()
+        ))->map(function (\Carbon\Carbon $month) use ($trendRows): array {
+            $key = $month->format('Y-m');
+
+            return [
+                'key' => $key,
+                'label' => $month->format('M Y'),
+                'expenses' => round((float) ($trendRows->get($key)->expenses ?? 0), 2),
+            ];
+        });
 
         $income = round((float) $monthlyTotals->income, 2);
         $expenses = round((float) $monthlyTotals->expenses, 2);
@@ -99,6 +123,7 @@ class DashboardController extends Controller
             'incomeSpentPercentage' => $incomeSpentPercentage,
             'totalSpent' => $totalSpent,
             'spendingCategories' => $spendingCategories,
+            'spendingTrend' => $spendingTrend,
             'donut' => $donut,
             'coachInsight' => $coachInsight,
             'habits' => $this->habits->analyze($user, $now),
