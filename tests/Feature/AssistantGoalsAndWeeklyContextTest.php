@@ -48,6 +48,118 @@ class AssistantGoalsAndWeeklyContextTest extends TestCase
         $this->assertFalse($guard->hasUnsupportedNumericClaims('You have saved ₱250.00 of ₱1000.00.', $context));
     }
 
+    public function test_goal_lookup_question_returns_owned_goals_with_status_contributions_and_priority(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $category = $user->categories()->create(['name' => 'Income', 'type' => 'income']);
+        $user->transactions()->create([
+            'category_id' => $category->id,
+            'amount' => 6000,
+            'type' => 'income',
+            'date' => '2026-10-10',
+        ]);
+        Goal::create(['user_id' => $user->id, 'name' => 'Soon', 'target' => 1500, 'saved' => 200, 'deadline' => '2026-11-10']);
+        Goal::create(['user_id' => $user->id, 'name' => 'Emergency Fund', 'target' => 30000, 'saved' => 12000, 'deadline' => '2027-03-26']);
+        Goal::create(['user_id' => $user->id, 'name' => 'Past Goal', 'target' => 1000, 'saved' => 250, 'deadline' => '2026-10-01']);
+        Goal::create(['user_id' => $user->id, 'name' => 'Finished Goal', 'target' => 700, 'saved' => 700, 'deadline' => '2026-09-01']);
+        Goal::create(['user_id' => $user->id, 'name' => 'No Deadline', 'target' => 1200, 'saved' => 300]);
+        Goal::create(['user_id' => $other->id, 'name' => 'Private Goal', 'target' => 9000, 'saved' => 8000]);
+
+        $question = 'Look for my saved goal and suggest the fastest way to achieved them?';
+        $context = $this->context($user, $question);
+        $goalContext = $context['savings_goals'];
+        $goals = collect($goalContext['goals'])->keyBy('name');
+
+        $this->assertCount(5, $goalContext['goals']);
+        $this->assertArrayNotHasKey('Private Goal', $goals);
+        $this->assertSame('1300.00', $goals['Soon']['remaining']);
+        $this->assertSame(13, $goals['Soon']['progress_percent']);
+        $this->assertSame('approaching', $goals['Soon']['status']);
+        $this->assertSame('100.00', $goals['Soon']['needed_per_day']);
+        $this->assertSame('700.00', $goals['Soon']['needed_per_week']);
+        $this->assertSame('3043.75', $goals['Soon']['needed_per_month']);
+        $this->assertSame('overdue', $goals['Past Goal']['status']);
+        $this->assertSame('completed', $goals['Finished Goal']['status']);
+        $this->assertSame('active', $goals['No Deadline']['status']);
+        $this->assertSame('2026-11-10', $goals['Soon']['deadline']);
+        $this->assertSame('within_high_recent_net_only', $goals['Soon']['deadline_feasibility']);
+        $this->assertSame(12, $goals['No Deadline']['suggested_12_month_plan']['suggested_months']);
+        $this->assertSame('Soon', $goalContext['priority_order'][0]['name']);
+        $this->assertSame('Emergency Fund', $goalContext['priority_order'][1]['name']);
+        $this->assertFalse($goalContext['deadline_contribution_assessment']['typical_net_cash_flow_covers_all']);
+
+        $answer = app(AssistantResponseGuard::class)->guardGoalAnswer(
+            'I do not have any of your savings-goal details.',
+            $context,
+            $question
+        );
+        $this->assertStringContainsString('Emergency Fund', $answer);
+        $this->assertStringContainsString('approaching its deadline', $answer);
+        $this->assertStringNotContainsString('Private Goal', $answer);
+    }
+
+    public function test_goal_lookup_handles_no_goals_and_invalid_records_without_inventing_amounts(): void
+    {
+        $user = User::factory()->create();
+        $question = 'Look for my saved goal and suggest the fastest way to achieved them?';
+        $guard = app(AssistantResponseGuard::class);
+        $emptyContext = $this->context($user, $question);
+
+        $this->assertFalse($emptyContext['savings_goals']['available']);
+        $this->assertStringContainsString('couldn’t find any saved savings goals', $guard->guardGoalAnswer('I have no details.', $emptyContext, $question));
+
+        $goal = Goal::create(['user_id' => $user->id, 'name' => 'Broken Goal', 'target' => 1000, 'saved' => 50]);
+        $goal->forceFill(['target' => 0, 'saved' => -10])->save();
+        $invalidContext = $this->context($user, $question);
+
+        $this->assertSame('invalid', $invalidContext['savings_goals']['goals'][0]['status']);
+        $this->assertNull($invalidContext['savings_goals']['goals'][0]['remaining']);
+        $this->assertStringContainsString('need review', $guard->guardGoalAnswer('I cannot access your goal.', $invalidContext, $question));
+    }
+
+    public function test_goal_lookup_uses_an_illustrative_timeframe_without_inventing_a_deadline(): void
+    {
+        $user = User::factory()->create();
+        Goal::create(['user_id' => $user->id, 'name' => 'Travel Fund', 'target' => 1200, 'saved' => 300]);
+        $question = 'Look for my saved goal and suggest the fastest way to achieved them?';
+        $context = $this->context($user, $question);
+        $answer = app(AssistantResponseGuard::class)->guardGoalAnswer('I cannot access your goal.', $context, $question);
+
+        $this->assertStringContainsString('illustrative 12-month plan (not a saved deadline)', $answer);
+        $this->assertStringContainsString('₱75.00 per month', $answer);
+        $this->assertStringContainsString('Recent recorded net cash flow does not show a positive typical surplus', $answer);
+        $this->assertStringNotContainsString('deadline 2026', $answer);
+    }
+
+    public function test_goal_lookup_intent_variants_all_load_database_goal_context(): void
+    {
+        $user = User::factory()->create();
+        Goal::create(['user_id' => $user->id, 'name' => 'Emergency Fund', 'target' => 30000, 'saved' => 12000]);
+        $guard = app(AssistantResponseGuard::class);
+
+        foreach ([
+            'Look for my saved goal and suggest the fastest way to achieved them?',
+            'Show my savings goals',
+            'How can I achieve my goals faster?',
+            'What are my current savings goals?',
+        ] as $question) {
+            $context = $this->context($user, $question);
+
+            $this->assertArrayHasKey('savings_goals', $context, $question);
+            $answer = $guard->guardGoalAnswer('I do not have access to recorded savings goals.', $context, $question);
+            $this->assertStringContainsString('Emergency Fund', $answer, $question);
+            $this->assertStringContainsString('₱12,000.00', $answer, $question);
+        }
+
+        $ordinaryAnswer = 'I do not have time to build a plan right now.';
+        $this->assertSame(
+            $ordinaryAnswer,
+            $guard->guardGoalAnswer($ordinaryAnswer, $this->context($user, 'Can you help me plan contributions for my goal?'), 'Can you help me plan contributions for my goal?')
+        );
+    }
+
     public function test_weekly_summary_covers_the_last_seven_days(): void
     {
         $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));

@@ -181,22 +181,38 @@ class AiFailoverTest extends TestCase
 
     public function test_context_history_and_instructions_are_identical_for_every_provider(): void
     {
-        Http::fake([self::GEMINI => Http::response('', 503), self::GROQ => $this->openAi('ok')]);
+        Http::fake([
+            self::GEMINI => Http::response('', 503),
+            self::GROQ => Http::response('', 503),
+            self::OPENROUTER => $this->openAi('ok'),
+        ]);
 
         $history = [['role' => 'user', 'content' => 'My earlier question'], ['role' => 'assistant', 'content' => 'My earlier answer']];
-        $context = ['total_income' => 1000.0];
+        $context = [
+            'total_income' => 1000.0,
+            'savings_goals' => [
+                'available' => true,
+                'goals' => [['name' => 'Emergency Fund', 'saved' => '12000.00', 'target' => '30000.00']],
+            ],
+        ];
         app(AssistantProvider::class)->respond('Current question', $history, $context, 'budgets');
 
         $requests = Http::recorded()->map(fn (array $pair): Request => $pair[0]);
         $gemini = $requests->first(fn (Request $r): bool => str_contains($r->url(), 'generativelanguage'))->data();
         $groq = $requests->first(fn (Request $r): bool => str_contains($r->url(), 'groq'))->data();
+        $openrouter = $requests->first(fn (Request $r): bool => str_contains($r->url(), 'openrouter'))->data();
 
         $this->assertSame($gemini['systemInstruction']['parts'][0]['text'], $groq['messages'][0]['content']);
-        $this->assertStringContainsString('Budgets page', $groq['messages'][0]['content']);
-        $this->assertSame('My earlier question', $groq['messages'][1]['content']);
-        $this->assertSame('My earlier answer', $groq['messages'][2]['content']);
+        $this->assertSame($groq['messages'][0]['content'], $openrouter['messages'][0]['content']);
+        foreach ([$groq, $openrouter] as $request) {
+            $this->assertStringContainsString('Budgets page', $request['messages'][0]['content']);
+            $this->assertSame('My earlier question', $request['messages'][1]['content']);
+            $this->assertSame('My earlier answer', $request['messages'][2]['content']);
+            $this->assertStringContainsString('"total_income":1000', $request['messages'][3]['content']);
+            $this->assertStringContainsString('"name":"Emergency Fund"', $request['messages'][3]['content']);
+            $this->assertStringContainsString('"saved":"12000.00"', $request['messages'][3]['content']);
+        }
         $this->assertSame($gemini['contents'][2]['parts'][0]['text'], $groq['messages'][3]['content']);
-        $this->assertStringContainsString('"total_income":1000', $groq['messages'][3]['content']);
     }
 
     public function test_an_ungrounded_answer_is_rejected_and_the_next_provider_is_tried(): void
@@ -259,6 +275,63 @@ class AiFailoverTest extends TestCase
 
         $this->assertSame(['Partial output.'], $pieces);
         Http::assertNothingSent();
+    }
+
+    public function test_goal_streaming_buffers_unverified_tokens_and_can_fail_over(): void
+    {
+        config([
+            'ai.providers.ollama.enabled' => true,
+            'ai.providers.ollama.priority' => 0,
+            'services.ollama.model' => 'llama3.2:3b',
+        ]);
+        $ollama = \Mockery::mock(OllamaChatProvider::class);
+        $ollama->shouldReceive('isConfigured')->once()->andReturn(true);
+        $ollama->shouldReceive('stream')->once()->andReturnUsing(
+            function (string $question, array $history, ?array $context, callable $onToken): never {
+                $onToken('I cannot access your saved goals.');
+                throw new AssistantProviderException('The local provider stream failed.');
+            }
+        );
+        $this->app->instance(OllamaChatProvider::class, $ollama);
+        Http::fake([self::GEMINI => $this->gemini('I cannot access your saved goals.')]);
+
+        $context = [
+            'savings_goals' => [
+                'available' => true,
+                'goals' => [[
+                    'name' => 'Emergency Fund',
+                    'saved' => '12000.00',
+                    'target' => '30000.00',
+                    'remaining' => '18000.00',
+                    'progress_percent' => 40,
+                    'status' => 'active',
+                    'deadline' => null,
+                    'suggested_12_month_plan' => [
+                        'per_day' => '50.00',
+                        'per_week' => '350.00',
+                        'per_month' => '1500.00',
+                    ],
+                ]],
+                'priority_order' => [['name' => 'Emergency Fund', 'status' => 'active']],
+                'monthly_saving_pace' => ['typical' => null],
+                'deadline_contribution_assessment' => [],
+            ],
+        ];
+        $pieces = [];
+        $answer = app(AssistantProvider::class)->stream(
+            'Look for my saved goal and suggest the fastest way to achieved them?',
+            [],
+            $context,
+            function (string $piece) use (&$pieces): void {
+                $pieces[] = $piece;
+            }
+        );
+
+        $this->assertCount(1, $pieces);
+        $this->assertSame($answer, $pieces[0]);
+        $this->assertStringContainsString('Emergency Fund', $answer);
+        $this->assertStringNotContainsString('I cannot access your saved goals.', implode('', $pieces));
+        $this->assertSame(1, $this->sentTo('generativelanguage'));
     }
 
     public function test_an_invalid_success_response_is_classified_and_fails_over(): void

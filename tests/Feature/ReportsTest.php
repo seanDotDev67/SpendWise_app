@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Goal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -448,6 +449,43 @@ class ReportsTest extends TestCase
         $this->assertStringNotContainsString('Private transaction description', $payload);
         $this->assertStringNotContainsString('Private Account Name', $payload);
         $this->assertStringNotContainsString('Other user private transaction', $payload);
+    }
+
+    public function test_legacy_gemini_receives_only_the_authenticated_users_savings_goals(): void
+    {
+        config([
+            'services.gemini.api_key' => 'test-gemini-key',
+            'ai.providers.gemini.model' => 'gemini-3.6-flash',
+        ]);
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'finishReason' => 'STOP',
+                    'content' => ['parts' => [['text' => 'I cannot see your saved goal details.']]],
+                ]],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Goal::create(['user_id' => $user->id, 'name' => 'Emergency Fund', 'target' => 30000, 'saved' => 12000]);
+        Goal::create(['user_id' => $other->id, 'name' => 'Private Goal', 'target' => 9000, 'saved' => 8000]);
+
+        $response = $this->actingAs($user)
+            ->postJson(route('reports.assistant'), [
+                'question' => 'Look for my saved goal and suggest the fastest way to achieved them?',
+            ]);
+        $response->assertOk();
+        $answer = $response->json('answer');
+        $this->assertStringContainsString('Emergency Fund', $answer);
+        $this->assertStringContainsString('₱12,000.00', $answer);
+        $this->assertStringNotContainsString('Private Goal', $answer);
+
+        [$request] = Http::recorded()->first();
+        $userMessage = $request->data()['contents'][0]['parts'][0]['text'];
+        $this->assertStringContainsString('Emergency Fund', $userMessage);
+        $this->assertStringContainsString('"saved":"12000.00"', $userMessage);
+        $this->assertStringNotContainsString('Private Goal', $userMessage);
     }
 
     public function test_gemini_unsupported_numeric_financial_claims_are_rejected(): void

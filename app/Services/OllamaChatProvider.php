@@ -54,7 +54,8 @@ class OllamaChatProvider implements StreamingAssistantProvider
             is_string($content) ? $this->stripReasoning($content) : '',
             $response->json('done'),
             $response->json('done_reason'),
-            $financialContext
+            $financialContext,
+            $question
         );
     }
 
@@ -87,6 +88,7 @@ class OllamaChatProvider implements StreamingAssistantProvider
         $emitted = 0;
         $done = null;
         $doneReason = null;
+        $deferGoalTokens = is_array($financialContext['savings_goals'] ?? null);
 
         try {
             while (! $body->eof()) {
@@ -115,7 +117,9 @@ class OllamaChatProvider implements StreamingAssistantProvider
                         $raw .= $piece;
                         $visible = $this->visibleStreamText($raw);
                         if (strlen($visible) > $emitted) {
-                            $onToken(substr($visible, $emitted));
+                            if (! $deferGoalTokens) {
+                                $onToken(substr($visible, $emitted));
+                            }
                             $emitted = strlen($visible);
                         }
                     }
@@ -130,7 +134,12 @@ class OllamaChatProvider implements StreamingAssistantProvider
             throw $this->connectionFailure($exception, 'chat-stream');
         }
 
-        return $this->acceptAnswer($this->stripReasoning($raw), $done, $doneReason, $financialContext);
+        $answer = $this->acceptAnswer($this->stripReasoning($raw), $done, $doneReason, $financialContext, $question);
+        if ($deferGoalTokens && $answer !== null) {
+            $onToken($answer);
+        }
+
+        return $answer;
     }
 
     private function prepareTimeout(): int
@@ -178,7 +187,7 @@ class OllamaChatProvider implements StreamingAssistantProvider
         return null;
     }
 
-    private function acceptAnswer(string $answer, mixed $done, mixed $doneReason, ?array $financialContext): ?string
+    private function acceptAnswer(string $answer, mixed $done, mixed $doneReason, ?array $financialContext, string $question): ?string
     {
         $answer = $this->usePesoSign($answer);
 
@@ -193,7 +202,7 @@ class OllamaChatProvider implements StreamingAssistantProvider
         }
 
         if ($financialContext !== null) {
-            $answer = $this->guard->guardGoalAnswer($answer, $financialContext);
+            $answer = $this->guard->guardGoalAnswer($answer, $financialContext, $question);
         }
 
         if ($financialContext !== null && $this->guard->hasUnsupportedNumericClaims($answer, $financialContext)) {

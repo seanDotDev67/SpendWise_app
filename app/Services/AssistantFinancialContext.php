@@ -411,28 +411,67 @@ class AssistantFinancialContext
         ) === 1)->pluck('id');
 
         $items = $goals->map(function ($goal) use ($today, $low, $high, $typical, $fmt, $monthsFor, $plan, $mentioned): array {
-            $target = round((float) $goal->target, 2);
-            $saved = round((float) $goal->saved, 2);
-            $remaining = max(0, round($target - $saved, 2));
+            $rawTarget = $goal->getRawOriginal('target');
+            $rawSaved = $goal->getRawOriginal('saved');
+            $target = is_numeric($rawTarget) ? round((float) $rawTarget, 2) : null;
+            $saved = is_numeric($rawSaved) ? round((float) $rawSaved, 2) : null;
+            $valid = $target !== null && $target > 0 && $saved !== null && $saved >= 0;
+            $remaining = $valid ? max(0, round($target - $saved, 2)) : null;
+            $deadline = $goal->deadline;
+            $daysLeft = $deadline === null
+                ? null
+                : (int) $today->diffInDays($deadline->copy()->startOfDay(), false);
+            $status = ! $valid
+                ? 'invalid'
+                : ($remaining <= 0
+                    ? 'completed'
+                    : ($daysLeft !== null && $daysLeft < 0
+                        ? 'overdue'
+                        : ($daysLeft !== null && $daysLeft <= 30 ? 'approaching' : 'active')));
             $item = [
                 'name' => $goal->name,
-                'target' => $fmt($target),
-                'saved' => $fmt($saved),
-                'remaining' => $fmt($remaining),
-                'progress_percent' => $target > 0 ? min(100, (int) round($saved / $target * 100)) : 0,
-                'status' => $remaining <= 0 ? 'reached' : 'in_progress',
+                'target' => $valid ? $fmt($target) : null,
+                'saved' => $valid ? $fmt($saved) : null,
+                'remaining' => $remaining === null ? null : $fmt($remaining),
+                'progress_percent' => $valid ? min(100, (int) round($saved / $target * 100)) : null,
+                'status' => $status,
+                'deadline' => $deadline?->toDateString(),
             ];
 
-            if ($goal->deadline !== null) {
-                $daysLeft = (int) $today->diffInDays($goal->deadline->copy()->startOfDay(), false);
-                $item['deadline'] = $goal->deadline->toDateString();
+            if ($daysLeft !== null) {
                 $item['days_left'] = $daysLeft;
-                if ($remaining > 0 && $daysLeft > 0) {
-                    $item['needed_per_month'] = $fmt(round($remaining / ($daysLeft / 30), 2));
-                }
             }
 
-            if ($plan !== null && ($mentioned->isEmpty() || $mentioned->contains($goal->id))) {
+            if ($valid && $remaining > 0 && $daysLeft !== null && $daysLeft > 0) {
+                $perDay = round($remaining / $daysLeft, 2);
+                $perWeek = round($perDay * 7, 2);
+                $perMonth = round($perDay * 30.4375, 2);
+                $item['needed_per_day'] = $fmt($perDay);
+                $item['needed_per_week'] = $fmt($perWeek);
+                $item['needed_per_month'] = $fmt($perMonth);
+                $item['deadline_feasibility'] = $typical >= $perMonth
+                    ? 'within_typical_recent_net'
+                    : ($high >= $perMonth ? 'within_high_recent_net_only' : 'above_recent_net');
+            } elseif ($valid && $remaining > 0 && $daysLeft === null) {
+                $item['suggested_12_month_plan'] = [
+                    'suggested_months' => 12,
+                    'per_day' => $fmt($remaining / 365.25),
+                    'per_week' => $fmt($remaining * 7 / 365.25),
+                    'per_month' => $fmt($remaining / 12),
+                    'within_typical_recent_net' => $typical >= $remaining / 12,
+                ];
+                $item['deadline_feasibility'] = 'no_deadline';
+            } elseif ($status === 'completed') {
+                $item['deadline_feasibility'] = 'complete';
+            } elseif ($status === 'overdue') {
+                $item['deadline_feasibility'] = 'past_deadline';
+            } elseif ($status === 'invalid') {
+                $item['deadline_feasibility'] = 'invalid_data';
+            } else {
+                $item['deadline_feasibility'] = 'deadline_today';
+            }
+
+            if ($valid && $plan !== null && ($mentioned->isEmpty() || $mentioned->contains($goal->id))) {
                 $item['hypothetical_contribution_plan'] = $this->projections->project(
                     $target,
                     $saved,
@@ -447,7 +486,7 @@ class AssistantFinancialContext
                 ];
             }
 
-            if ($remaining > 0) {
+            if ($valid && $remaining > 0) {
                 $item['estimated_months_to_reach'] = [
                     'fastest' => $monthsFor($remaining, $high),
                     'typical' => $monthsFor($remaining, $typical),
@@ -458,9 +497,41 @@ class AssistantFinancialContext
             return $item;
         })->values()->all();
 
+        $priorityGoals = array_values(array_filter(
+            $items,
+            fn (array $goal): bool => ! in_array($goal['status'], ['completed', 'invalid'], true)
+        ));
+        $priorityBucket = fn (array $goal): int => match (true) {
+            $goal['status'] === 'approaching' => 0,
+            $goal['status'] === 'active' && $goal['deadline'] !== null => 1,
+            $goal['status'] === 'overdue' => 2,
+            $goal['status'] === 'active' => 3,
+            default => 4,
+        };
+        $feasibilityRank = [
+            'within_typical_recent_net' => 0,
+            'within_high_recent_net_only' => 1,
+            'above_recent_net' => 2,
+            'past_deadline' => 3,
+            'deadline_today' => 4,
+            'no_deadline' => 5,
+        ];
+        usort($priorityGoals, function (array $a, array $b) use ($priorityBucket, $feasibilityRank): int {
+            return [$priorityBucket($a), $feasibilityRank[$a['deadline_feasibility']], $a['days_left'] ?? PHP_INT_MAX]
+                <=> [$priorityBucket($b), $feasibilityRank[$b['deadline_feasibility']], $b['days_left'] ?? PHP_INT_MAX];
+        });
+
+        $upcomingGoals = collect($items)->filter(fn (array $goal): bool => in_array($goal['status'], ['active', 'approaching'], true)
+            && isset($goal['needed_per_month']));
+        $totalMonthlyDeadlineContribution = (float) $upcomingGoals->sum(fn (array $goal): float => (float) $goal['needed_per_month']);
+        $validGoals = collect($items)->filter(fn (array $goal): bool => $goal['status'] !== 'invalid');
+
         $clarify = [];
         if ($goals->isEmpty()) {
             $clarify[] = 'No savings goal is recorded. Ask the user for the target amount and how much they have saved so far (or suggest creating a goal on the Budgets page); do not invent either.';
+        }
+        if (count($items) !== $validGoals->count()) {
+            $clarify[] = 'At least one saved goal has an invalid target or saved amount. Do not calculate progress or contributions for that goal; suggest reviewing its values.';
         }
         if ($plan === null && preg_match('/\b(?:can|could|will|would|should)\s+i\b.{0,60}\b(?:buy|afford|get|reach|finish|achieve)\b|\bif i\b/i', $question) === 1) {
             $clarify[] = 'No contribution amount was stated. Ask how much the user can set aside and how often (weekly, every two weeks or monthly) before giving a projection.';
@@ -469,10 +540,25 @@ class AssistantFinancialContext
         return [
             'available' => $goals->isNotEmpty(),
             'clarification_needed' => $clarify,
-            'data_labels' => 'saved, target, remaining and progress_percent are recorded facts. Everything inside hypothetical_contribution_plan is a simulated projection, not money already saved.',
+            'data_labels' => 'saved, target, remaining and progress_percent are recorded facts. Status is derived from the recorded deadline and progress. Everything inside hypothetical_contribution_plan and suggested_12_month_plan is a simulated plan, not money already saved.',
             'goals' => $items,
-            'total_target' => $fmt((float) $goals->sum('target')),
-            'total_saved' => $fmt((float) $goals->sum('saved')),
+            'priority_order' => array_map(fn (array $goal, int $index): array => [
+                'rank' => $index + 1,
+                'name' => $goal['name'],
+                'status' => $goal['status'],
+                'deadline' => $goal['deadline'],
+                'deadline_feasibility' => $goal['deadline_feasibility'],
+            ], $priorityGoals, array_keys($priorityGoals)),
+            'deadline_contribution_assessment' => [
+                'goals_with_upcoming_deadlines' => $upcomingGoals->count(),
+                'total_monthly_required' => $fmt($totalMonthlyDeadlineContribution),
+                'typical_net_cash_flow_covers_all' => $upcomingGoals->isEmpty()
+                    ? null
+                    : $typical >= $totalMonthlyDeadlineContribution,
+            ],
+            'total_target' => $fmt((float) $validGoals->sum(fn (array $goal): float => (float) $goal['target'])),
+            'total_saved' => $fmt((float) $validGoals->sum(fn (array $goal): float => (float) $goal['saved'])),
+            'valid_goal_count' => $validGoals->count(),
             'monthly_saving_pace' => [
                 'basis' => 'Recorded income minus expenses over each of the last three 30-day periods; an estimate, not a guarantee. A null value means that pace is not positive, so the goal would not be reached.',
                 'lowest' => $fmt($low),

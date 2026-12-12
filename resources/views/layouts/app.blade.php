@@ -91,7 +91,7 @@
         .sw-logout button:focus-visible { outline: 3px solid rgba(250, 247, 238, .8); outline-offset: -4px; }
 
         /* ================= TOPBAR ================= */
-        .sw-topbar { border-bottom: 4px solid rgba(221, 213, 191, .7); }
+        .sw-topbar { position: sticky; top: 0; z-index: 1010; background-color: var(--sw-bg); border-bottom: 4px solid rgba(221, 213, 191, .7); }
         .sw-search-wrap { max-width: 375px; width: 100%; }
         .sw-search { background: #D8D3BF; border-radius: 8px; padding: 8px 16px; color: #5c6b55; width: 100%; }
         .sw-search input { background: transparent; border: 0; outline: 0; width: 100%; font-size: 14px; }

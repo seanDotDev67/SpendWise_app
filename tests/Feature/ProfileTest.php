@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ProfilePhoto;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -112,6 +113,28 @@ class ProfileTest extends TestCase
         $this->assertDatabaseMissing('profile_photos', ['user_id' => $user->id]);
         $this->get(route('profile.photo.show'))->assertNotFound();
         Http::assertSentCount(4);
+    }
+
+    public function test_profile_photo_upload_falls_back_to_database_when_supabase_is_unreachable(): void
+    {
+        config([
+            'services.supabase.url' => 'https://storage.example.test',
+            'services.supabase.service_key' => 'test-service-key',
+            'services.supabase.bucket' => 'profile-photos',
+        ]);
+        Http::fake(fn () => throw new ConnectionException('Storage host could not be resolved.'));
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('profile.photo.update'), ['photo' => $this->fakePng('portrait.png')])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('status', 'profile-photo-updated');
+
+        $this->assertStringStartsWith('db:', $user->refresh()->profile_photo_path);
+        $this->assertDatabaseHas('profile_photos', ['user_id' => $user->id]);
+        $this->get(route('profile.photo.show'))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
     }
 
     public function test_profile_photo_survives_logout_and_login(): void

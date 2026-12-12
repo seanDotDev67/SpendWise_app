@@ -71,6 +71,7 @@
     $goalUpdateUrl = Route::has('goals.update') ? route('goals.update', ['goal' => '__ID__']) : '#';
     $goalDestroyUrl = Route::has('goals.destroy') ? route('goals.destroy', ['goal' => '__ID__']) : '#';
     $goalFundUrl = Route::has('goals.fund') ? route('goals.fund', ['goal' => '__ID__']) : '#';
+    $goalCashoutUrl = Route::has('goals.cashout') ? route('goals.cashout', ['goal' => '__ID__']) : '#';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -660,7 +661,7 @@
         .pk.on { background: #e6ebdb; border-color: var(--green); }
 
         .fundbox { padding: 1.4rem; margin-bottom: 1.6rem; border-radius: 1.4rem; background: #f0ebdc; }
-        .fundrow { display: flex; align-items: center; gap: 1rem; }
+        .fundrow { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
         .fundrow .fin { width: 16rem; }
         .fundrow .btn { padding: 0 2rem; }
         .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.4rem; }
@@ -857,6 +858,7 @@
         @csrf
         <input type="hidden" name="amount" id="gfAmount">
     </form>
+    <form id="goalCashoutForm" method="POST" action="#" hidden>@csrf</form>
     <form id="goalDelForm" method="POST" action="#" hidden>@csrf @method('DELETE')</form>
 
     <script>
@@ -1128,7 +1130,7 @@
             // ================= GOALS =================
             const GOALS = @json($goals);
             const GOPEN = @json(session('open_goals') ? true : false);
-            const GURLS = { store: @json($goalStoreUrl), update: @json($goalUpdateUrl), destroy: @json($goalDestroyUrl), fund: @json($goalFundUrl) };
+            const GURLS = { store: @json($goalStoreUrl), update: @json($goalUpdateUrl), destroy: @json($goalDestroyUrl), fund: @json($goalFundUrl), cashout: @json($goalCashoutUrl) };
             const GICONS = ['target', 'device-mobile', 'device-laptop', 'plane', 'home', 'car', 'gift', 'school', 'heart', 'camera', 'pig-money', 'shopping-bag'];
             const PKEYS = Object.keys(PAL);
 
@@ -1187,7 +1189,8 @@
                     h += '<div class="ep-h"><div class="ic" style="background:' + p.t + ';color:' + p.i + '"><i class="ti ti-' + esc(g.icon) + '" aria-hidden="true"></i></div><span class="t">' + esc(g.name) + '</span><button type="button" class="ib" data-ga="cancel" aria-label="Close"><i class="ti ti-x" aria-hidden="true"></i></button></div>';
                     h += '<div class="fundbox"><label class="lab" for="gfund">Add to this goal (₱)</label>'
                         + '<div class="fundrow"><input id="gfund" class="fin" type="number" min="1" step="100" placeholder="0" value="' + esc(d.fund) + '">'
-                        + '<button type="button" class="btn dark" data-ga="fund">Add funds</button></div>'
+                        + '<button type="button" class="btn dark" data-ga="fund">Add funds</button>'
+                        + (g.saved > 0 ? '<button type="button" class="btn line" data-ga="cashout">Cash out</button>' : '') + '</div>'
                         + '<div class="quick"><button type="button" class="qk" data-gq="500">+ ₱500</button><button type="button" class="qk" data-gq="1000">+ ₱1,000</button><button type="button" class="qk" data-gq="5000">+ ₱5,000</button></div></div>';
                     h += '<p class="sub-h">Edit goal</p>';
                 } else {
@@ -1196,7 +1199,7 @@
                 h += '<div class="two"><div><label class="lab" for="gname">Goal name</label><input id="gname" class="fin" type="text" maxlength="30" placeholder="Goal name" value="' + esc(d.name) + '"></div>'
                     + '<div><label class="lab" for="gtarget">Target amount (₱)</label><input id="gtarget" class="fin" type="number" min="100" step="100" value="' + esc(d.target) + '"></div></div>'
                     + '<div class="two" style="margin-top:1.4rem"><div><label class="lab" for="gdate">Deadline (optional)</label><input id="gdate" class="fin" type="date" value="' + esc(d.deadline) + '"></div>'
-                    + (isNew ? '<div><label class="lab" for="gsaved">Already saved (₱, optional)</label><input id="gsaved" class="fin" type="number" min="0" step="100" value="' + esc(d.saved) + '"></div>' : '<div></div>') + '</div>'
+                    + (isNew ? '<div><label class="lab" for="gsaved">Add funds to goal (₱, optional)</label><input id="gsaved" class="fin" type="number" min="0" step="100" value="' + esc(d.saved) + '"></div>' : '<div></div>') + '</div>'
                     + '<span class="lab" style="margin-top:1.4rem">Icon</span><div class="icons">'
                     + GICONS.map(i => '<button type="button" class="pk' + (i === d.icon ? ' on' : '') + '" data-gi="' + i + '" aria-label="' + i + '"><i class="ti ti-' + i + '" aria-hidden="true"></i></button>').join('') + '</div>'
                     + '<div class="acts"><button type="button" class="btn dark" data-ga="save">Save goal</button><button type="button" class="btn line" data-ga="cancel">Cancel</button>'
@@ -1263,6 +1266,15 @@
                 $('goalFundForm').submit();
             }
 
+            function gCashout() {
+                const g = goals.find(x => x.id === gdraft.id);
+                if (!g || g.saved <= 0) return;
+                if (!window.confirm('Cash out ' + money(g.saved) + ' to your current balance?')) return;
+                if (DEMO) { g.saved = 0; gRefresh(); return; }
+                $('goalCashoutForm').action = GURLS.cashout.replace('__ID__', gdraft.id);
+                $('goalCashoutForm').submit();
+            }
+
             function gRemove() {
                 if (DEMO) { goals = goals.filter(x => x.id !== gdraft.id); gdraft = null; gConfirm = false; gRefresh(); return; }
                 $('goalDelForm').action = GURLS.destroy.replace('__ID__', gdraft.id);
@@ -1299,6 +1311,7 @@
                 if (a === 'cancel') gClose();
                 if (a === 'save') gSave();
                 if (a === 'fund') gFund();
+                if (a === 'cashout') gCashout();
                 if (a === 'rm') {
                     if (!gConfirm) { gConfirm = true; b.textContent = 'Click again to delete'; return; }
                     gRemove();
