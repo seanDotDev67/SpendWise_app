@@ -6,6 +6,7 @@ use App\Models\ProfilePhoto;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -96,9 +97,13 @@ class ProfileTest extends TestCase
         $this->assertDatabaseMissing('profile_photos', ['user_id' => $user->id]);
 
         $photoUrl = $user->profilePhotoUrl();
-        $this->get(route('profile.edit'))
+        $profilePage = $this->get(route('profile.edit'))
             ->assertOk()
             ->assertSee($photoUrl, false);
+        $profilePage->assertSeeInOrder([
+            '<div class="sw-avatar">',
+            '<img src="'.$photoUrl.'" alt="">',
+        ], false);
 
         $this->post(route('profile.photo.update'), [
             'photo' => $this->fakePng('new-portrait.png'),
@@ -113,6 +118,41 @@ class ProfileTest extends TestCase
         $this->assertDatabaseMissing('profile_photos', ['user_id' => $user->id]);
         $this->get(route('profile.photo.show'))->assertNotFound();
         Http::assertSentCount(4);
+    }
+
+    public function test_supabase_profile_photo_is_served_through_the_authenticated_app_url(): void
+    {
+        config([
+            'services.supabase.url' => 'https://storage.example.test',
+            'services.supabase.service_key' => 'test-service-key',
+            'services.supabase.bucket' => 'profile-photos',
+        ]);
+        $imageContents = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r4sAAAAASUVORK5CYII=',
+            true,
+        );
+        Http::fake(function (ClientRequest $request) use ($imageContents) {
+            return $request->method() === 'GET'
+                ? Http::response($imageContents, 200, ['Content-Type' => 'image/png'])
+                : Http::response('', 200);
+        });
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('profile.photo.update'), [
+                'photo' => UploadedFile::fake()->createWithContent('portrait.png', $imageContents),
+            ])
+            ->assertRedirect(route('profile.edit'));
+
+        $photoUrl = $user->refresh()->profilePhotoUrl();
+        $this->assertStringStartsWith(route('profile.photo.show', [], false), $photoUrl);
+        $this->get($photoUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertContent($imageContents);
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer test-service-key'));
     }
 
     public function test_profile_photo_upload_falls_back_to_database_when_supabase_is_unreachable(): void
@@ -154,7 +194,8 @@ class ProfileTest extends TestCase
         $this->post('/login', ['email' => $user->email, 'password' => 'password']);
         $this->assertAuthenticatedAs($user);
         $this->get(route('profile.edit'))->assertSee($photoUrl, false);
-        Http::assertSentCount(1);
+        $this->get($photoUrl)->assertOk()->assertContent('image');
+        Http::assertSentCount(2);
     }
 
     public function test_profile_photo_is_only_served_to_its_owner(): void
@@ -260,9 +301,11 @@ class ProfileTest extends TestCase
             'services.supabase.bucket' => 'profile-photos',
         ]);
 
-        Http::fake([
-            'storage.example.test/*' => Http::response('', 200),
-        ]);
+        Http::fake(function (ClientRequest $request) {
+            return $request->method() === 'GET'
+                ? Http::response('image', 200)
+                : Http::response('', 200);
+        });
     }
 
     public function test_user_can_schedule_account_deletion_without_immediate_removal(): void

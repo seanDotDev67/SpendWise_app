@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Minimal Supabase Storage client. The bucket must be created as "public" in the Supabase dashboard.
+ * Minimal authenticated Supabase Storage client for profile photos.
  */
 class SupabaseStorage
 {
@@ -36,9 +36,17 @@ class SupabaseStorage
         return $response->successful() || $response->notFound();
     }
 
-    public function publicUrl(string $path): string
+    public function download(string $path): string
     {
-        return $this->objectUrl('object/public', $path);
+        $response = Http::withToken(config('services.supabase.service_key'))
+            ->withHeaders(['apikey' => config('services.supabase.service_key')])
+            ->get($this->objectUrl('object', $path));
+
+        if ($response->failed() || $response->body() === '') {
+            throw new RuntimeException('Supabase profile photo download failed: '.$response->status());
+        }
+
+        return $response->body();
     }
 
     private function objectUrl(string $prefix, string $path): string

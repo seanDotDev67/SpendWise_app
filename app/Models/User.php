@@ -74,7 +74,7 @@ class User extends Authenticatable
         }
 
         if (str_starts_with($path, 'supabase:')) {
-            return app(SupabaseStorage::class)->publicUrl(substr($path, 9));
+            return route('profile.photo.show', ['v' => substr($path, 9)], false);
         }
 
         // Photos uploaded before the database storage change still point at the public disk.

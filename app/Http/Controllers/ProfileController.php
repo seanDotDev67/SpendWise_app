@@ -110,7 +110,7 @@ class ProfileController extends Controller
                 ['user_id' => $user->id],
                 ['mime' => $file->getMimeType() ?: 'image/jpeg', 'data' => base64_encode($contents)],
             );
-            $user->profile_photo_path = 'db:'.now()->timestamp;
+            $user->profile_photo_path = 'db:'.Str::uuid();
         }
 
         $user->save();
@@ -121,11 +121,28 @@ class ProfileController extends Controller
 
     public function showPhoto(Request $request): Response
     {
-        $photo = ProfilePhoto::find($request->user()->id);
-        abort_if($photo === null, 404);
+        $user = $request->user();
+        $path = $user->profile_photo_path;
 
-        return response(base64_decode($photo->data), 200, [
-            'Content-Type' => $photo->mime,
+        if ($path !== null && str_starts_with($path, 'supabase:'.$user->id.'/')) {
+            $objectPath = substr($path, 9);
+            $contents = app(SupabaseStorage::class)->download($objectPath);
+            $mime = match (strtolower(pathinfo($objectPath, PATHINFO_EXTENSION))) {
+                'png' => 'image/png',
+                'webp' => 'image/webp',
+                default => 'image/jpeg',
+            };
+        } else {
+            abort_if($path === null || ! str_starts_with($path, 'db:'), 404);
+            $photo = ProfilePhoto::find($user->id);
+            abort_if($photo === null, 404);
+
+            $contents = base64_decode($photo->data);
+            $mime = $photo->mime;
+        }
+
+        return response($contents, 200, [
+            'Content-Type' => $mime,
             'Cache-Control' => 'private, max-age=31536000',
             'X-Content-Type-Options' => 'nosniff',
         ]);
