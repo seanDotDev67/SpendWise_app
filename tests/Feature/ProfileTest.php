@@ -40,6 +40,18 @@ class ProfileTest extends TestCase
             ->assertSee('Delete Account');
     }
 
+    public function test_light_is_the_default_theme_for_new_users(): void
+    {
+        $user = User::factory()->create();
+
+        $this->assertSame('light', $user->theme);
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('data-theme="light"', false)
+            ->assertSee('value="light" checked', false);
+    }
+
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();

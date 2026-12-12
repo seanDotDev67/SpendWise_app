@@ -664,7 +664,7 @@
     @include('layouts.partials.theme-styles')
 </head>
 
-<body data-theme="{{ auth()->user()?->theme ?? 'system' }}" data-reduced-motion="{{ auth()->user()?->reduced_motion ? 'true' : 'false' }}">
+<body data-theme="{{ auth()->user()?->theme ?? 'light' }}" data-reduced-motion="{{ auth()->user()?->reduced_motion ? 'true' : 'false' }}">
 
     <div class="app">
 

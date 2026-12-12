@@ -16,6 +16,10 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $attributes = [
+        'theme' => 'light',
+    ];
+
     /**
      * The attributes that are mass assignable.
      *

@@ -216,7 +216,7 @@
     ];
 @endphp
 
-<body data-theme="{{ $user?->theme ?? 'system' }}" data-reduced-motion="{{ $user?->reduced_motion ? 'true' : 'false' }}">
+<body data-theme="{{ $user?->theme ?? 'light' }}" data-reduced-motion="{{ $user?->reduced_motion ? 'true' : 'false' }}">
 @if ($fit ?? false)
 <div class="sw-viewport">
     <div class="sw-fit" id="swFit">

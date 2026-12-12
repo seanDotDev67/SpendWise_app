@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->string('profile_photo_path')->nullable();
-            $table->string('theme', 16)->default('system');
+            $table->string('theme', 16)->default('light');
             $table->boolean('reduced_motion')->default(false);
         });
     }
