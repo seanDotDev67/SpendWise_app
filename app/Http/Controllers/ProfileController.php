@@ -6,6 +6,7 @@ use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\ProfilePhoto;
 use App\Services\NotificationCenter;
 use App\Services\SupabaseStorage;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -86,6 +87,7 @@ class ProfileController extends Controller
 
         $oldPath = $user->profile_photo_path;
 
+        $storedRemotely = false;
         if (SupabaseStorage::configured()) {
             $mime = $file->getMimeType() ?: 'image/jpeg';
             $extension = ['image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? 'jpg';
@@ -93,12 +95,14 @@ class ProfileController extends Controller
 
             try {
                 app(SupabaseStorage::class)->upload($key, $contents, $mime);
-            } catch (\Throwable $e) {
+                $storedRemotely = true;
+            } catch (ConnectionException|RuntimeException $e) {
                 report($e);
-
-                return back()->withErrors(['photo' => 'The photo could not be uploaded. Please try again.']);
+                Log::warning('Supabase profile photo upload failed; using database storage.', ['user_id' => $user->id]);
             }
+        }
 
+        if ($storedRemotely) {
             $user->profile_photo_path = 'supabase:'.$key;
             ProfilePhoto::where('user_id', $user->id)->delete();
         } else {
@@ -142,7 +146,14 @@ class ProfileController extends Controller
     private function deleteStoredPhoto(?string $path, int $userId): void
     {
         if ($path !== null && str_starts_with($path, 'supabase:'.$userId.'/')) {
-            if (! app(SupabaseStorage::class)->delete(substr($path, 9))) {
+            try {
+                $deleted = app(SupabaseStorage::class)->delete(substr($path, 9));
+            } catch (ConnectionException $e) {
+                report($e);
+                $deleted = false;
+            }
+
+            if (! $deleted) {
                 Log::warning('Unable to remove a replaced profile photo.', ['user_id' => $userId]);
             }
 

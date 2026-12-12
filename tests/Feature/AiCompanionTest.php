@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Goal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -170,6 +171,51 @@ class AiCompanionTest extends TestCase
         $this->assertStringNotContainsString('9999', $encoded);
         $this->assertStringNotContainsString('Other Person Category', $encoded);
         $this->assertStringNotContainsString('Private note', $encoded);
+    }
+
+    public function test_goal_lookup_injects_owned_goal_data_and_corrects_model_denial(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));
+        $this->fakeStream(['I cannot see your saved goal details.']);
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        Goal::create([
+            'user_id' => $user->id,
+            'name' => 'Emergency Fund',
+            'target' => 30000,
+            'saved' => 12000,
+            'deadline' => '2027-03-26',
+        ]);
+        Goal::create([
+            'user_id' => $other->id,
+            'name' => 'Private Goal',
+            'target' => 9000,
+            'saved' => 8000,
+        ]);
+
+        $question = 'Look for my saved goal and suggest the fastest way to achieved them?';
+        $events = $this->events($this->actingAs($user)->post(route('reports.assistant.stream'), [
+            'page' => 'budgets',
+            'question' => $question,
+        ]));
+
+        $this->assertSame('done', end($events)['type']);
+        $answer = end($events)['answer'];
+        $streamedText = implode('', array_column(array_filter($events, fn (array $event): bool => $event['type'] === 'token'), 'text'));
+        $this->assertStringContainsString('Emergency Fund', $answer);
+        $this->assertStringContainsString('₱12,000.00', $answer);
+        $this->assertStringContainsString('₱18,000.00', $answer);
+        $this->assertStringNotContainsString('Private Goal', $answer);
+        $this->assertStringNotContainsString('Budgets page', $answer);
+        $this->assertStringContainsString('Emergency Fund', $streamedText);
+        $this->assertStringNotContainsString('I cannot see your saved goal details.', $streamedText);
+
+        $payload = $this->chatPayload();
+        $userMessage = $payload['messages'][1]['content'];
+        $this->assertStringContainsString('Emergency Fund', $userMessage);
+        $this->assertStringContainsString('"remaining":"18000.00"', $userMessage);
+        $this->assertStringNotContainsString('Private Goal', $userMessage);
+        $this->assertStringNotContainsString('cannot see your saved goal details', $answer);
     }
 
     public function test_client_supplied_page_text_is_never_trusted_or_forwarded(): void

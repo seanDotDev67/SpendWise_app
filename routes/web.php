@@ -73,6 +73,7 @@ Route::middleware(['auth', 'account.active'])->group(function () {
     Route::post('/goals', [GoalController::class, 'store'])->name('goals.store');
     Route::put('/goals/{goal}', [GoalController::class, 'update'])->name('goals.update');
     Route::post('/goals/{goal}/fund', [GoalController::class, 'fund'])->name('goals.fund');
+    Route::post('/goals/{goal}/cashout', [GoalController::class, 'cashout'])->name('goals.cashout');
     Route::delete('/goals/{goal}', [GoalController::class, 'destroy'])->name('goals.destroy');
 });
 

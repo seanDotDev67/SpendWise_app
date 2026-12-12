@@ -81,7 +81,13 @@ class AiProviderManager implements StreamingAssistantProvider
         $skipped = 0;
         $lastFailure = null;
         $emitted = false;
-        $tracking = $onToken === null ? null : function (string $piece) use ($onToken, &$emitted): void {
+        $deferGoalTokens = $onToken !== null
+            && is_array($request->financialContext['savings_goals'] ?? null);
+        $tracking = $onToken === null ? null : function (string $piece) use ($onToken, &$emitted, $deferGoalTokens): void {
+            if ($deferGoalTokens) {
+                return;
+            }
+
             $emitted = true;
             $onToken($piece);
         };
@@ -140,8 +146,9 @@ class AiProviderManager implements StreamingAssistantProvider
                 'total_tokens' => $result->totalTokens,
             ]);
 
-            if ($tracking !== null && ! $emitted) {
-                $tracking($text);
+            if ($tracking !== null && ($deferGoalTokens || ! $emitted)) {
+                $emitted = true;
+                $onToken($text);
             }
 
             return $text;
@@ -180,7 +187,7 @@ class AiProviderManager implements StreamingAssistantProvider
             throw new AiProviderFailure(AiFailureKind::BadResponse);
         }
 
-        return $this->guard->guardGoalAnswer($text, $request->financialContext);
+        return $this->guard->guardGoalAnswer($text, $request->financialContext, $request->question);
     }
 
     private function recordFailure(AiProviderAdapter $adapter, AiProviderFailure $failure, int $started, int $attempt): void

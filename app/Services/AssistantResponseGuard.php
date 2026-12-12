@@ -25,9 +25,11 @@ class AssistantResponseGuard
         .'Budgets lets the user set monthly limits for expense categories, compare those limits with recorded spending, and manage savings goals. '
         .'You cannot add, edit or delete anything yourself; explain the steps and let the user do it. Never say an action has been completed.';
 
+    private const SAVINGS_GOAL_GUIDANCE = ' For requests to find, review, prioritize or plan savings goals, use the verified savings_goals entries. Never claim goals are unavailable when entries are present. Identify the recommended priority from priority_order, distinguish active, approaching, overdue and completed goals, and use the supplied required per-day, per-week and per-month contributions for deadlines. For goals without a deadline, describe suggested_12_month_plan as an illustrative timeframe, not an existing deadline. Compare combined upcoming contributions with typical recorded net cash flow and do not assume all of that amount is safely disposable.';
+
     public function systemPrompt(?string $page = null): string
     {
-        $prompt = $this->basePrompt().self::APP_GUIDE;
+        $prompt = $this->basePrompt().self::APP_GUIDE.self::SAVINGS_GOAL_GUIDANCE;
         if ($page !== null && isset(self::PAGES[$page])) {
             $prompt .= ' The user is currently on the '.self::PAGES[$page].' page.';
         }
@@ -77,17 +79,19 @@ class AssistantResponseGuard
     }
 
     /**
-     * Replaces a savings-goal answer with a backend-written one when it reports a simulated
-     * amount as money already saved, or states figures that the projection did not produce.
-     * Answers about other topics are returned unchanged.
+     * Keeps goal lookup and projection answers grounded in backend-verified data.
      *
      * @param  array<string, mixed>  $context
      */
-    public function guardGoalAnswer(string $answer, array $context): string
+    public function guardGoalAnswer(string $answer, array $context, ?string $question = null): string
     {
         $goals = $context['savings_goals'] ?? null;
         if (! is_array($goals)) {
             return $answer;
+        }
+
+        if ($this->asksForGoalOverview($question) || (! empty($goals['available']) && $this->deniesGoalAccess($answer))) {
+            return $this->goalOverviewFallback($context) ?? $answer;
         }
 
         $plans = $this->goalPlans($goals);
@@ -101,6 +105,153 @@ class AssistantResponseGuard
             || ($plans !== [] && $this->hasUnsupportedDurations($answer, $context));
 
         return $bad ? ($this->goalFallback($context) ?? $answer) : $answer;
+    }
+
+    private function asksForGoalOverview(?string $question): bool
+    {
+        return $question !== null
+            && preg_match('/\b(?:goal|goals|saving|savings)\b/i', $question) === 1
+            && preg_match('/\b(?:look(?:\s+for)?|find|show|list|check|review|what|which|current|existing|fastest|quickest|faster|prioriti[sz]e|strategy|suggest|recommend|achiev\w*|reach\w*)\b/i', $question) === 1;
+    }
+
+    private function deniesGoalAccess(string $answer): bool
+    {
+        return preg_match('/\b(?:i\s+)?(?:do not|don[’\']t|cannot|can[’\']t|could not|couldn[’\']t)\s+(?:(?:see|access|find|retrieve)\b.{0,80}\b(?:goal|savings?)\b|have\b.{0,80}\b(?:goal|savings?)\b)/i', $answer) === 1;
+    }
+
+    /**
+     * A deterministic response for goal lookup and prioritization, built only from verified data.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function goalOverviewFallback(array $context): ?string
+    {
+        $goals = $context['savings_goals'] ?? null;
+        if (! is_array($goals)) {
+            return null;
+        }
+
+        if (empty($goals['available'])) {
+            return 'I couldn’t find any saved savings goals for your account. You can create a goal on the Budgets page, then ask me to help plan contributions.';
+        }
+
+        $validGoals = array_values(array_filter(
+            $goals['goals'] ?? [],
+            fn (array $goal): bool => ($goal['status'] ?? null) !== 'invalid'
+                && is_numeric($goal['target'] ?? null)
+                && is_numeric($goal['saved'] ?? null)
+                && is_numeric($goal['remaining'] ?? null)
+                && is_numeric($goal['progress_percent'] ?? null)
+        ));
+        if ($validGoals === []) {
+            return 'I found saved goal records, but their target or saved amounts need review before I can calculate reliable progress or contributions. Please check them in Budgets.';
+        }
+
+        $peso = fn (mixed $amount): string => '₱'.number_format((float) $amount, 2);
+        $labels = [
+            'active' => 'active',
+            'approaching' => 'approaching its deadline',
+            'overdue' => 'overdue',
+            'completed' => 'completed',
+        ];
+        $lines = ['I found your saved savings goals:'];
+
+        foreach ($goals['goals'] as $goal) {
+            if (($goal['status'] ?? null) === 'invalid') {
+                $lines[] = sprintf('%s: its saved or target amount is inconsistent, so I can’t calculate reliable progress.', $goal['name']);
+
+                continue;
+            }
+
+            $lines[] = sprintf(
+                '%s: %s of %s saved (%s%%), with %s remaining. Status: %s%s.',
+                $goal['name'],
+                $peso($goal['saved']),
+                $peso($goal['target']),
+                $goal['progress_percent'],
+                $peso($goal['remaining']),
+                $labels[$goal['status']] ?? 'active',
+                ! empty($goal['deadline']) ? ' · deadline '.$goal['deadline'] : ' · no deadline set'
+            );
+        }
+
+        $priority = $goals['priority_order'][0] ?? null;
+        $focus = is_array($priority)
+            ? collect($validGoals)->first(fn (array $goal): bool => $goal['name'] === ($priority['name'] ?? null)
+                && $goal['status'] === ($priority['status'] ?? null))
+            : null;
+
+        if ($focus !== null) {
+            if ($focus['status'] === 'overdue') {
+                $lines[] = sprintf('Priority: review %s first and set a new deadline; its recorded deadline has passed.', $focus['name']);
+            } elseif ($focus['status'] === 'completed') {
+                $lines[] = 'All valid saved goals are complete; no further contributions are needed.';
+            } elseif (isset($focus['needed_per_month'])) {
+                $lines[] = sprintf(
+                    'Priority: %s has the nearest actionable deadline. To meet it, the recorded target requires about %s per day, %s per week, or %s per month.',
+                    $focus['name'],
+                    $peso($focus['needed_per_day']),
+                    $peso($focus['needed_per_week']),
+                    $peso($focus['needed_per_month'])
+                );
+                $lines[] = $this->feasibilityAdvice($focus, $goals, $peso);
+            } elseif ($focus['status'] === 'approaching') {
+                $lines[] = sprintf('Priority: %s is due today. Its current remaining amount is %s; set a new deadline for a realistic contribution plan.', $focus['name'], $peso($focus['remaining']));
+            } elseif (isset($focus['suggested_12_month_plan'])) {
+                $plan = $focus['suggested_12_month_plan'];
+                $lines[] = sprintf(
+                    'No deadline is set for %s. As an illustrative 12-month plan (not a saved deadline), the target would require about %s per day, %s per week, or %s per month.',
+                    $focus['name'],
+                    $peso($plan['per_day']),
+                    $peso($plan['per_week']),
+                    $peso($plan['per_month'])
+                );
+                $pace = $goals['monthly_saving_pace']['typical'] ?? null;
+                if (is_numeric($pace) && (float) $pace > 0) {
+                    $lines[] = sprintf(
+                        'Your recent typical net cash flow is %s per 30 days; this is a rough reference, not a guarantee or an amount to commit before essentials.',
+                        $peso($pace)
+                    );
+                } else {
+                    $lines[] = 'Recent recorded net cash flow does not show a positive typical surplus, so I can’t call a contribution amount realistic without knowing what you can safely set aside.';
+                }
+            }
+        } elseif (collect($validGoals)->every(fn (array $goal): bool => $goal['status'] === 'completed')) {
+            $lines[] = 'All valid saved goals are complete; no further contributions are needed.';
+        }
+
+        $assessment = $goals['deadline_contribution_assessment'] ?? [];
+        if (($assessment['goals_with_upcoming_deadlines'] ?? 0) > 1) {
+            $typical = $goals['monthly_saving_pace']['typical'] ?? null;
+            if (($assessment['typical_net_cash_flow_covers_all'] ?? null) === false && is_numeric($typical)) {
+                $lines[] = sprintf(
+                    'Meeting all upcoming goal deadlines would require about %s per month, above the recent typical net cash flow of %s. Prioritize the nearest feasible goal or consider extending a deadline.',
+                    $peso($assessment['total_monthly_required']),
+                    $peso($typical)
+                );
+            }
+        }
+
+        $lines[] = 'Set contributions only after covering essentials and upcoming bills. Would you like to focus on this priority goal?';
+
+        return implode("\n\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $goal
+     * @param  array<string, mixed>  $goals
+     * @param  callable(mixed): string  $peso
+     */
+    private function feasibilityAdvice(array $goal, array $goals, callable $peso): string
+    {
+        $pace = (float) ($goals['monthly_saving_pace']['typical'] ?? 0);
+
+        return match ($goal['deadline_feasibility'] ?? null) {
+            'within_typical_recent_net' => sprintf('That monthly target is within your recent typical net cash flow of %s, though it is an estimate and not guaranteed.', $peso($pace)),
+            'within_high_recent_net_only' => sprintf('That target is above your recent typical net cash flow of %s; it was only within a higher recent period, so meeting it may be difficult.', $peso($pace)),
+            'above_recent_net' => sprintf('That target is above your recent typical net cash flow of %s. Consider a later deadline or a smaller contribution target.', $peso($pace)),
+            default => 'The deadline is today, so there is no remaining time to derive a daily or weekly contribution.',
+        };
     }
 
     /**
@@ -194,6 +345,9 @@ class AssistantResponseGuard
             $clarify = $goals['clarification_needed'] ?? [];
             if (empty($goals['available'])) {
                 return 'I can’t find a savings goal yet, so I don’t want to guess any numbers. What is your target amount, and how much have you saved so far? You can also add a goal on the Budgets page.';
+            }
+            if (collect($goals['goals'] ?? [])->contains(fn (array $goal): bool => ($goal['status'] ?? null) === 'invalid')) {
+                return 'At least one saved goal has inconsistent target or saved values. Please review it in Budgets before I estimate progress or contributions.';
             }
             if ($clarify !== []) {
                 return 'How much can you set aside, and how often — weekly, every two weeks or monthly? With that I can work out how long your goal would take.';
@@ -338,6 +492,15 @@ class AssistantResponseGuard
             'surplus_at_deadline',
             'required_per_period',
             'required_per_period_whole_pesos',
+            'needed_per_day',
+            'needed_per_week',
+            'per_day',
+            'per_week',
+            'per_month',
+            'suggested_months',
+            'goals_with_upcoming_deadlines',
+            'total_monthly_required',
+            'rank',
         ];
         $numbers = [];
 

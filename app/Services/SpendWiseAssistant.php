@@ -40,7 +40,9 @@ class SpendWiseAssistant
 
         $answer = $this->provider->respond($question, $history, $context, $page);
 
-        return $answer === null || $context === null ? $answer : $this->guard->guardGoalAnswer($answer, $context);
+        return $answer === null || $context === null
+            ? $answer
+            : $this->guard->guardGoalAnswer($answer, $context, $question);
     }
 
     /**
@@ -65,15 +67,17 @@ class SpendWiseAssistant
         );
 
         if ($this->provider instanceof StreamingAssistantProvider) {
-            return $this->provider->stream($question, $history, $context, $onToken, $page);
+            $answer = $this->provider->stream($question, $history, $context, $onToken, $page);
+        } else {
+            // Providers without streaming deliver the whole answer as one chunk.
+            $answer = $this->provider->respond($question, $history, $context, $page);
+            if ($answer !== null) {
+                $onToken($answer);
+            }
         }
 
-        // Providers without streaming deliver the whole answer as one chunk.
-        $answer = $this->provider->respond($question, $history, $context, $page);
-        if ($answer !== null) {
-            $onToken($answer);
-        }
-
-        return $answer;
+        return $answer === null || $context === null
+            ? $answer
+            : $this->guard->guardGoalAnswer($answer, $context, $question);
     }
 }

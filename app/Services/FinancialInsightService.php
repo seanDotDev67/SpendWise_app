@@ -26,7 +26,7 @@ class FinancialInsightService
         }
 
         $parsed = $this->validator->parseModelOutput($modelOutput);
-        $parsed['message'] = $this->guard->guardGoalAnswer($parsed['message'], $context);
+        $parsed['message'] = $this->guard->guardGoalAnswer($parsed['message'], $context, $question);
         $facts = $this->facts($context);
         $hasBudgets = ! empty($context['budget_status']['available']);
         $hasGoals = ! empty($context['savings_goals']['available']);
@@ -234,6 +234,12 @@ class FinancialInsightService
             $pace = $goals['monthly_saving_pace'];
 
             foreach ($goals['goals'] as $goal) {
+                if (($goal['status'] ?? null) === 'invalid') {
+                    $insights[] = sprintf('%s has inconsistent saved or target data; review the goal before using a projection.', $goal['name']);
+
+                    continue;
+                }
+
                 $insights[] = sprintf(
                     '%s: %s of %s saved (%s%%), %s to go.',
                     $goal['name'],
@@ -243,10 +249,13 @@ class FinancialInsightService
                     $this->peso((float) $goal['remaining'])
                 );
 
-                if (isset($goal['days_left']) && $goal['status'] !== 'reached') {
-                    if ($goal['days_left'] <= 0) {
+                if (isset($goal['days_left']) && $goal['status'] !== 'completed') {
+                    if ($goal['days_left'] < 0) {
                         $severity = 'warning';
                         $insights[] = sprintf('The %s deadline has passed.', $goal['name']);
+                    } elseif ($goal['days_left'] === 0) {
+                        $severity = 'warning';
+                        $insights[] = sprintf('The %s deadline is today.', $goal['name']);
                     } elseif (isset($goal['needed_per_month'])) {
                         $recommendations[] = sprintf('To finish %s by its deadline, set aside about %s a month.', $goal['name'], $this->peso((float) $goal['needed_per_month']));
                     }

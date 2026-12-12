@@ -91,7 +91,13 @@ class AssistantVisuals
      */
     private function goalVisuals(array $goals, string $question = ''): array
     {
-        $items = array_slice($goals['goals'], 0, 6);
+        $items = array_slice(array_values(array_filter(
+            $goals['goals'],
+            fn (array $goal): bool => ($goal['status'] ?? null) !== 'invalid'
+        )), 0, 6);
+        if ($items === []) {
+            return [];
+        }
         $visuals = [];
 
         foreach ($items as $goal) {
