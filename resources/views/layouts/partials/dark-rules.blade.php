@@ -37,7 +37,7 @@
         '.sw-sr-item, .sw-sr-item:hover, .sw-sr-item.is-active, .sw-profile-link:hover' => "color: {$text};",
         '.sw-sr-item:hover, .sw-sr-item.is-active' => "background: {$hover};",
         '.sw-sr-group, .sw-sr-item small, .sw-sr-empty' => "color: #a9b99a;",
-        '.sw-mobile-nav a' => "background-color: {$card}; color: {$text};",
+        '.sw-mobile-nav' => "background-color: {$card}; color: {$text};",
         '.sw-mobile-nav a.active' => "background-color: #3f7a56; color: #fff;",
         '.text-dark, .btn-link.text-dark' => "color: {$text} !important;",
         '.bg-white, .bg-light' => "background-color: {$card} !important; color: {$text};",

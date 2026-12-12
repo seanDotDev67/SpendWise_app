@@ -4,6 +4,11 @@
         ->map(fn (string $part): string => strtoupper(substr($part, 0, 1)))
         ->take(2)
         ->implode('');
+    $mobileNavigationLabels = [
+        'dashboard' => 'Home',
+        'transactions.page' => 'Activity',
+        'categories.index' => 'Tags',
+    ];
     $recentNotifications = $user->notifications()->latest()->limit(5)->get();
     $unreadNotificationCount = $user->unreadNotifications()->count();
 @endphp
@@ -132,10 +137,18 @@
 
 <nav class="sw-mobile-nav d-lg-none" aria-label="Main navigation">
     @foreach ($navigationItems as [$label, $routeName, $icon])
-        <a href="{{ Route::has($routeName) ? route($routeName) : '#' }}"
-           class="{{ request()->routeIs($routeName) ? 'active' : '' }}"
-           @if (request()->routeIs($routeName)) aria-current="page" @endif>
-            <i class="bi {{ $icon }}" aria-hidden="true"></i>{{ $label }}
-        </a>
+        @if ($routeName !== 'profile.edit')
+            <a href="{{ Route::has($routeName) ? route($routeName) : '#' }}"
+               class="{{ request()->routeIs($routeName) ? 'active' : '' }}"
+               @if (request()->routeIs($routeName)) aria-current="page" @endif>
+                <i class="bi {{ $icon }}" aria-hidden="true"></i><span>{{ $mobileNavigationLabels[$routeName] ?? $label }}</span>
+            </a>
+        @endif
     @endforeach
+    <form class="sw-mobile-logout" method="POST" action="{{ route('logout') }}">
+        @csrf
+        <button type="submit" aria-label="Log out">
+            <i class="bi bi-box-arrow-left" aria-hidden="true"></i><span>Log out</span>
+        </button>
+    </form>
 </nav>

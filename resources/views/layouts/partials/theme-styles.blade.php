@@ -33,7 +33,7 @@
     body[data-theme="dark"] .sw-search-results,
     body[data-theme="dark"] .sw-card,
     body[data-theme="dark"] .sw-card-beige,
-    body[data-theme="dark"] .sw-mobile-nav a,
+    body[data-theme="dark"] .sw-mobile-nav,
     body[data-theme="dark"] .profile-intro,
     body[data-theme="dark"] .profile-page .profile-secondary {
         background-color: #202923;
@@ -62,7 +62,7 @@
         body[data-theme="system"] .sw-search-results,
         body[data-theme="system"] .sw-card,
         body[data-theme="system"] .sw-card-beige,
-        body[data-theme="system"] .sw-mobile-nav a,
+        body[data-theme="system"] .sw-mobile-nav,
         body[data-theme="system"] .profile-intro,
         body[data-theme="system"] .profile-page .profile-secondary {
             background-color: #202923;
@@ -84,7 +84,7 @@
     body[data-theme="dark"] .sw-topbar,
     body[data-theme="dark"] .sw-search,
     body[data-theme="dark"] .sw-search-results,
-    body[data-theme="dark"] .sw-mobile-nav a,
+    body[data-theme="dark"] .sw-mobile-nav,
     body[data-theme="dark"] .profile-intro {
         border-color: #39453d;
     }

@@ -376,10 +376,14 @@
         /* ============ MOBILE / TABLET ============ */
         @media (max-width: 991px) {
             :root { --u: max(3.1vw, min(4vw, 15.5px)); }
-            .stage { height: auto; min-height: 100vh; }
+            .stage { height: auto; min-height: 100vh; min-height: 100dvh; overflow: visible; }
             .layer-left, .layer-right, .decor-left, .decor-right, .wave-line, .brand-content { display: none; }
-            .form-area { position: relative; inset: auto; left: auto; right: auto; width: 100%; padding: 3rem 1.5rem; }
+            .form-area {
+                position: relative; inset: auto; left: auto; right: auto; width: 100%;
+                padding: max(2rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+            }
             .form-wrap { width: 100%; max-width: 440px; }
+            .sw-input { height: 48px; font-size: 16px; }
             .mobile-signup { display: block; }
         }
         @media (prefers-reduced-motion: reduce) {

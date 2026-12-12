@@ -573,24 +573,33 @@
             .stage {
                 height: auto;
                 min-height: 100vh;
+                min-height: 100dvh;
+                overflow: visible;
             }
 
             .layer-left {
                 position: relative;
                 min-height: 100vh;
+                min-height: 100dvh;
                 clip-path: none;
-                padding: 3rem 0;
+                height: auto;
+                padding: max(2rem, env(safe-area-inset-top)) 0 max(2rem, env(safe-area-inset-bottom));
                 justify-content: center;
             }
 
             .form-area {
                 width: 100%;
-                padding: 0 1.5rem;
+                padding: 0 1.25rem;
             }
 
             .form-wrap {
                 width: 100%;
                 max-width: 440px;
+            }
+
+            .sw-input {
+                height: 48px;
+                font-size: 16px;
             }
 
             .layer-right,
@@ -600,6 +609,13 @@
 
             .mobile-signin {
                 display: block;
+            }
+        }
+
+        @media (max-width: 575px) {
+            .row-2 {
+                grid-template-columns: 1fr;
+                column-gap: 0;
             }
         }
 
