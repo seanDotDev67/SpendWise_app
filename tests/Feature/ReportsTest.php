@@ -132,12 +132,26 @@ class ReportsTest extends TestCase
             ->assertDontSee('9,000.00');
     }
 
-    public function test_reports_default_to_the_first_day_of_the_current_month_through_today(): void
+    public function test_reports_default_to_the_first_day_of_two_months_ago_through_today(): void
     {
         $this->travelTo(Carbon::parse('2026-10-28 12:00:00'));
         $user = User::factory()->create();
         $category = $user->categories()->create(['name' => 'Food', 'type' => 'expense']);
 
+        $user->transactions()->create([
+            'category_id' => $category->id,
+            'amount' => 20,
+            'type' => 'expense',
+            'description' => 'Before selected range',
+            'date' => '2026-07-31',
+        ]);
+        $user->transactions()->create([
+            'category_id' => $category->id,
+            'amount' => 30,
+            'type' => 'expense',
+            'description' => 'Two months ago',
+            'date' => '2026-08-01',
+        ]);
         $user->transactions()->create([
             'category_id' => $category->id,
             'amount' => 80,
@@ -150,17 +164,19 @@ class ReportsTest extends TestCase
             'amount' => 40,
             'type' => 'expense',
             'description' => 'Last month',
-            'date' => '2026-09-30',
+            'date' => '2026-09-01',
         ]);
 
         $this->actingAs($user)
             ->get(route('reports.index'))
             ->assertOk()
-            ->assertSee('name="start_date" value="2026-10-01"', false)
+            ->assertSee('name="start_date" value="2026-08-01"', false)
             ->assertSee('name="end_date" value="2026-10-28"', false)
-            ->assertSee('₱80.00')
+            ->assertSee('₱150.00')
             ->assertSee('This month')
-            ->assertDontSee('Last month');
+            ->assertSee('Last month')
+            ->assertSee('Two months ago')
+            ->assertDontSee('Before selected range');
     }
 
     public function test_reports_show_saved_progress_for_the_signed_in_users_budget_goals(): void

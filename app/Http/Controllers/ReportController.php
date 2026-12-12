@@ -184,7 +184,7 @@ class ReportController extends Controller
         $today = now()->startOfDay();
         $startDate = isset($validated['start_date'])
             ? Carbon::parse($validated['start_date'])->startOfDay()
-            : $today->copy()->startOfMonth();
+            : $today->copy()->startOfMonth()->subMonths(2);
         $endDate = isset($validated['end_date'])
             ? Carbon::parse($validated['end_date'])->startOfDay()
             : $today;
